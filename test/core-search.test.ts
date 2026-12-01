@@ -999,6 +999,14 @@ test("get-course-facts: found true/false mix, normalization, dedupe, projection"
     prereq_text: "GC 1010",
     prereq_parsed: '["GC 1010"]',
     coreq_parsed: null,
+    // A description with no repeat sentence: not repeatable. The prose
+    // itself is still not served.
+    repeatable: "no",
+    repeat_max_credits: null,
+    repeat_max_times: null,
+    repeat_different_topics: false,
+    repeat_needs_consent: false,
+    repeat_text: null,
   });
   assert.deepEqual(list[1], { code: "ABCD 9999", found: false });
 });
