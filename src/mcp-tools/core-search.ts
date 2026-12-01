@@ -1394,7 +1394,10 @@ export const getCourseFacts: McpToolDefinition = makeGetCourseFacts();
 
 export const listSubjects: McpToolDefinition = {
   operation: "clemson.list_subjects",
-  category: "core",
+  // A reference lookup like list-clemson-terms: off the always-shown core,
+  // so the advisor's small models pay for it only when they load it
+  // (Cob_advisor 2026-12-01).
+  category: "meta",
   tool: {
     name: "list-subjects",
     description:

@@ -73,3 +73,7 @@ test("a term with no snapshot is an error, not an empty list", async () => {
   const res = await listSubjects.handler({ term: "201001" });
   assert.equal(res.isError, true);
 });
+
+test("a meta lookup, not core: the advisor loads it only when needed", () => {
+  assert.equal(listSubjects.category, "meta");
+});
