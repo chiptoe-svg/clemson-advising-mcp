@@ -56,6 +56,7 @@ import {
   withRoomCapacity,
   unknownSubjectError,
 } from "./section-query.js";
+import { resolveSubject } from "../clemson-subjects.js";
 import { toEasternIso } from "../eastern-time.js";
 import { log } from "../log.js";
 import { resolveTerm } from "../term-resolve.js";
@@ -408,7 +409,9 @@ export function makeSearchClasses(
       if ("error" in resolved) return err(resolved.error);
       const { term } = resolved;
 
-      const subject = strOrUndef(args.subject);
+      // A subject name ("Marketing") searches as its code.
+      const rawSubject = strOrUndef(args.subject);
+      const subject = rawSubject && (resolveSubject(rawSubject) ?? rawSubject);
       const courseNumber = strOrUndef(args.course_number);
       const roomScope =
         !args.refresh && namesRoom(strOrUndef(args.building_room));
@@ -814,10 +817,13 @@ export const findAlternatives: McpToolDefinition = {
           "being dropped) to swap one section. A whole term is too wide to " +
           "judge course by course.",
       );
-    if (!/^[A-Za-z]{2,5}$/.test(subject))
-      return err("subject must be a subject code like 'PKSC'.");
+    // A name ("Marketing") is its code; a guess is an error naming the
+    // close codes, before the code-shape check below.
+    subject = resolveSubject(subject) ?? subject;
     const unknown = unknownSubjectError(resolved.term, subject);
     if (unknown) return err(unknown);
+    if (!/^[A-Za-z]{2,5}$/.test(subject))
+      return err("subject must be a subject code like 'PKSC'.");
     const result = courseVerdicts(
       resolved.term,
       keepers,

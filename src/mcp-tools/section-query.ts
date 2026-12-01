@@ -17,6 +17,7 @@ import {
   nameWords,
 } from "../clemson-schedule-db.js";
 import { roomCapacity } from "../clemson-room-capacity.js";
+import { nameKey, subjectName } from "../clemson-subjects.js";
 
 /**
  * Appended to every day/time filter parameter description. 4,968 of 10,769
@@ -570,19 +571,33 @@ export function unknownSubjectError(
       if (m && !example.has(m[1]))
         example.set(m[1], `${m[1]} ${m[2]} ${r.title}`);
     }
-    const close = [...example.keys()]
+    // One letter off, or one code a prefix of the other (MKTG→MKT,
+    // GCOM→GC); two letters off was mostly noise on the real term list.
+    // Then a guess that starts a subject's name (MARKET→Marketing).
+    const byCode = [...example.keys()]
       .map((s) => ({ s, d: editDistance(code, s) }))
-      // One letter off, or one code a prefix of the other (MKTG→MKT,
-      // GCOM→GC). Two letters off was mostly noise on the real term list.
       .filter(({ s, d }) => d <= 1 || s.startsWith(code) || code.startsWith(s))
       .sort((a, b) => a.d - b.d || a.s.localeCompare(b.s))
-      .slice(0, 4)
-      .map(({ s }) => `${s} (e.g. ${example.get(s)})`);
+      .map(({ s }) => s);
+    const key = nameKey(subject);
+    const byName =
+      key.length >= 4
+        ? [...example.keys()].filter((s) =>
+            nameKey(subjectName(s) ?? "").startsWith(key),
+          )
+        : [];
+    const close = [...new Set([...byCode, ...byName])].slice(0, 4).map((s) => {
+      const n = subjectName(s);
+      return `${s} (${n ? `${n}; ` : ""}e.g. ${example.get(s)})`;
+    });
     const name = getScheduleDbMeta(db).termDescription;
     const when = name ? `${name} (${term})` : term;
+    const known = subjectName(code);
     return (
-      `No section with subject "${code}" in ${when}: the code is wrong or the ` +
-      "subject is not offered that term, so nothing was searched. " +
+      (known
+        ? `${code} (${known}) has no section in ${when}, so nothing was searched. `
+        : `No section with subject "${code}" in ${when}: the code is wrong or ` +
+          "the subject is not offered that term, so nothing was searched. ") +
       (close.length
         ? `Did you mean ${close.join(" or ")}?`
         : "No subject code offered that term is close to it; check the code.")

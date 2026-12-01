@@ -88,7 +88,7 @@ test("find-alternatives: an unknown subject is an error naming the close code", 
   assert.match(text(res), /No section with subject "MKTG" in Spring 2027/);
   assert.match(
     text(res),
-    /Did you mean MKT \(e\.g\. MKT 3010 Principles of Marketing\)\?/,
+    /Did you mean MKT \(Marketing; e\.g\. MKT 3010 Principles of Marketing\)\?/,
   );
   assert.doesNotMatch(text(res), /MATH/);
 });
@@ -119,7 +119,7 @@ test("a longer code suggests the subject it starts with", async () => {
   assert.equal(res.isError, true, text(res));
   assert.match(
     text(res),
-    /Did you mean GC \(e\.g\. GC 1010 Graphic Communications I\)\?/,
+    /Did you mean GC \(Graphic Communications; e\.g\. GC 1010 Graphic Communications I\)\?/,
   );
 });
 
@@ -140,4 +140,23 @@ test("search-classes: a real subject that the filters empty keeps the absence no
   const body = JSON.parse(text(res));
   assert.equal(body.totalCount, 0);
   assert.match(body.note, /not evidence that none exist/);
+});
+
+test("a subject name is accepted and resolves to its code", async () => {
+  const fa = await findAlternatives.handler({
+    term: TERM,
+    current_crns: [KEPT],
+    subject: "Marketing",
+  });
+  assert.equal(fa.isError, undefined, text(fa));
+  assert.equal(JSON.parse(text(fa)).subject, "MKT");
+  const sc = await searchClasses.handler({ term: TERM, subject: "marketing" });
+  assert.equal(sc.isError, undefined, text(sc));
+  assert.equal(JSON.parse(text(sc)).totalCount, 2);
+});
+
+test("a guess that starts a subject's name is suggested by name", async () => {
+  const res = await searchClasses.handler({ term: TERM, subject: "MARKET" });
+  assert.equal(res.isError, true, text(res));
+  assert.match(text(res), /Did you mean MKT \(Marketing/);
 });

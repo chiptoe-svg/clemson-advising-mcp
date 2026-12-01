@@ -97,7 +97,11 @@ test("instructions stay small enough to prepend to every session", () => {
     ["advising-mcp-catalog", CATALOG_TOOLS],
     ["advising-mcp-schedule", PUBLIC_TOOLS],
   ] as const) {
-    const t = serverInstructions(name, tools);
+    // The subject glossary is data, capped on its own below.
+    const t = serverInstructions(name, tools).replace(
+      /SUBJECT CODES[^\n]*\n[^\n]*\n?/,
+      "",
+    );
     // This text is charged to context on every connection. It is guidance, not
     // documentation — if it grows past a few thousand characters it has become
     // the latter and belongs in the skill documents instead.
@@ -107,4 +111,27 @@ test("instructions stay small enough to prepend to every session", () => {
     );
     assert.ok(t.length > 200, `${name} instructions look empty`);
   }
+});
+
+// Chip, 2026-12-01: the advisor's model guessed "MKTG" for Marketing (MKT).
+// Clemson's subjects are known, so they are listed where the model reads
+// them before its first call.
+test("schedule instructions list the subject codes when a subject-taking tool is visible", () => {
+  const t = serverInstructions("advising-mcp-schedule", PUBLIC_TOOLS);
+  assert.match(t, /SUBJECT CODES/);
+  assert.match(t, /MKT Marketing/);
+  const glossary = /SUBJECT CODES[^\n]*\n([^\n]*)/.exec(t)?.[1] ?? "";
+  assert.ok(glossary.length < 4500, `glossary is ${glossary.length} chars`);
+  const none = serverInstructions("advising-mcp-schedule", ["check-conflicts"]);
+  assert.doesNotMatch(none, /SUBJECT CODES/);
+  const cat = serverInstructions("advising-mcp-catalog", CATALOG_TOOLS);
+  assert.doesNotMatch(cat, /SUBJECT CODES/);
+});
+
+test("the version changes when the glossary is added, so a cached copy is re-read", () => {
+  const withList = serverInstructions("advising-mcp-schedule", PUBLIC_TOOLS);
+  assert.doesNotMatch(
+    withList,
+    new RegExp(`Toolset version: ${toolsetVersion(PUBLIC_TOOLS)} `),
+  );
 });
