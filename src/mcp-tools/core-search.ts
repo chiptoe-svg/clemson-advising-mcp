@@ -56,7 +56,7 @@ import {
   withRoomCapacity,
   unknownSubjectError,
 } from "./section-query.js";
-import { resolveSubject } from "../clemson-subjects.js";
+import { resolveSubject, subjects } from "../clemson-subjects.js";
 import { toEasternIso } from "../eastern-time.js";
 import { log } from "../log.js";
 import { resolveTerm } from "../term-resolve.js";
@@ -1386,8 +1386,81 @@ export const getCourseFacts: McpToolDefinition = makeGetCourseFacts();
 
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// list-subjects — Clemson's subject codes as a lookup (Chip, 2026-12-01: the
+// advisor's model guessed "MKTG" for Marketing; Clemson's code is MKT). Kept
+// out of the server instructions so it costs nothing until it is asked for.
+// ---------------------------------------------------------------------------
+
+export const listSubjects: McpToolDefinition = {
+  operation: "clemson.list_subjects",
+  // A reference lookup like list-clemson-terms: off the always-shown core,
+  // so the advisor's small models pay for it only when they load it
+  // (Cob_advisor 2026-12-01).
+  category: "meta",
+  tool: {
+    name: "list-subjects",
+    description:
+      "Clemson's subject codes with their names (MKT Marketing, GC Graphic " +
+      "Communications, ...), from Banner. Look a code up here instead of " +
+      "guessing it. With term, only the subjects that have sections that " +
+      "term. Names are Banner's, some abbreviated. search-classes and " +
+      "find-alternatives also take a subject's name as listed.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        term: {
+          type: "string",
+          description:
+            'Optional: a term code (202701) or name ("Spring 2027"). Omit for every subject.',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  async handler(args) {
+    try {
+      assertMcpOperation("clemson.list_subjects");
+    } catch (e) {
+      return permissionErr(e);
+    }
+    const all = subjects();
+    const rawTerm = strOrUndef(args.term);
+    if (!rawTerm)
+      return okJson({
+        count: Object.keys(all).length,
+        subjects: Object.entries(all).map(([code, name]) => ({ code, name })),
+      });
+    const resolved = resolveTerm(rawTerm);
+    if ("error" in resolved) return err(resolved.error);
+    const db = openScheduleDb(resolved.term);
+    if (!db) return err(`No schedule snapshot for term ${resolved.term}.`);
+    let codes: string[];
+    try {
+      const rows = db
+        .prepare("SELECT DISTINCT subject_course FROM sections WHERE term = ?")
+        .all(resolved.term) as { subject_course: string }[];
+      codes = [
+        ...new Set(
+          rows.map((r) => /^[A-Z]+/.exec(r.subject_course)?.[0] ?? ""),
+        ),
+      ]
+        .filter(Boolean)
+        .sort();
+    } finally {
+      db.close();
+    }
+    return okJson({
+      term: resolved.term,
+      count: codes.length,
+      subjects: codes.map((code) => ({ code, name: all[code] ?? null })),
+    });
+  },
+};
+
 registerTools([
   searchClasses,
+  listSubjects,
   findAlternatives,
   checkConflicts,
   getCourseDetails,

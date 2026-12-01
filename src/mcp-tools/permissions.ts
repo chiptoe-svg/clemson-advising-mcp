@@ -49,6 +49,10 @@ export const MCP_ALLOWED_OPERATIONS: Record<string, McpOperationSpec> = {
     backend: "external-http",
     policyActionId: "clemson.search_classes",
   },
+  "clemson.list_subjects": {
+    backend: "external-http",
+    policyActionId: "clemson.list_subjects",
+  },
   "clemson.find_alternatives": {
     backend: "external-http",
     policyActionId: "clemson.find_alternatives",
@@ -337,6 +341,7 @@ export function isMcpOperationExposed(operation: string): boolean {
 const CLEMSON_SCHEDULE_OPS = [
   "clemson.list_terms",
   "clemson.search_classes",
+  "clemson.list_subjects",
   "clemson.find_alternatives",
   "clemson.check_conflicts",
   "clemson.course_details",
@@ -395,6 +400,7 @@ export const SCOPE_OPERATIONS: Record<string, string[]> = {
   clemson: [
     "clemson.list_terms",
     "clemson.search_classes",
+    "clemson.list_subjects",
     "clemson.find_alternatives",
     "clemson.check_conflicts",
     "clemson.course_details",

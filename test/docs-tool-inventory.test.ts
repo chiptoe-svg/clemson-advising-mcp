@@ -84,6 +84,7 @@ test("docs/overview.md documents exactly the tools the catalog server serves", a
 const PUBLIC_ONLY = new Set([
   "list-clemson-terms",
   "search-classes",
+  "list-subjects",
   "find-alternatives",
   "check-conflicts",
   "get-course-details",

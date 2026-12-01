@@ -4,11 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  resolveSubject,
-  subjectName,
-  subjectGlossaryText,
-} from "../src/clemson-subjects.ts";
+import { resolveSubject, subjectName } from "../src/clemson-subjects.ts";
 
 test("codes resolve to themselves, any case", () => {
   assert.equal(resolveSubject("MKT"), "MKT");
@@ -30,11 +26,4 @@ test("a guess that is neither a code nor a name does not resolve", () => {
 test("names by code", () => {
   assert.equal(subjectName("MKT"), "Marketing");
   assert.equal(subjectName("ZZZZ"), undefined);
-});
-
-test("the glossary text lists every code with its name", () => {
-  const t = subjectGlossaryText();
-  assert.match(t, /MKT Marketing/);
-  assert.match(t, /GC Graphic Communications/);
-  assert.match(t, /CPSC Computer Science/);
 });

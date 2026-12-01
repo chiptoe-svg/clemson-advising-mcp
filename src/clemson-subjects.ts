@@ -47,11 +47,3 @@ export function resolveSubject(input: string): string | null {
     if (nameKey(name) === key) return c;
   return null;
 }
-
-/** "AAH Art and Architectural Hist; ACCT Accounting; …" for the server
- *  instructions. */
-export function subjectGlossaryText(): string {
-  return Object.entries(subjects())
-    .map(([c, n]) => `${c} ${n}`)
-    .join("; ");
-}
