@@ -54,6 +54,7 @@ import {
   type EngineMeeting,
   UNTIMED_FILTER_NOTE,
   withRoomCapacity,
+  unknownSubjectError,
 } from "./section-query.js";
 import { toEasternIso } from "../eastern-time.js";
 import { log } from "../log.js";
@@ -550,6 +551,12 @@ export function makeSearchClasses(
         offset: numOrUndef(args.offset),
       });
       if ("error" in engineResult) return err(engineResult.error);
+      // An empty answer for a subject the term does not have is a wrong code,
+      // not "none match these filters".
+      if (engineResult.totalCount === 0 && subject) {
+        const unknown = unknownSubjectError(term, subject);
+        if (unknown) return err(unknown);
+      }
       return okJson(withAbsenceNote(engineResult, term, args));
     },
   };
@@ -809,6 +816,8 @@ export const findAlternatives: McpToolDefinition = {
       );
     if (!/^[A-Za-z]{2,5}$/.test(subject))
       return err("subject must be a subject code like 'PKSC'.");
+    const unknown = unknownSubjectError(resolved.term, subject);
+    if (unknown) return err(unknown);
     const result = courseVerdicts(
       resolved.term,
       keepers,

@@ -524,6 +524,74 @@ export function querySectionsEngine(
   }
 }
 
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++)
+      cur[j] = Math.min(
+        prev[j] + 1,
+        cur[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** An error when `subject` has no section at all in the term's snapshot,
+ *  else null. A wrong code read as "nothing fits" (Cob_advisor 2026-12-01:
+ *  "MKTG" for MKT told the advisor nothing could be added), so the answer
+ *  names the term and the term's close subject codes, each with one course
+ *  title so the model can tell which it meant. Null when there is no
+ *  snapshot: the caller's own no-snapshot answer stands. */
+export function unknownSubjectError(
+  term: string,
+  subject: string,
+): string | null {
+  const db = openScheduleDb(term);
+  if (!db) return null;
+  try {
+    const code = subject.trim().toUpperCase();
+    const hit = db
+      .prepare(
+        "SELECT 1 FROM sections WHERE term = ? AND subject_course GLOB ? LIMIT 1",
+      )
+      .get(term, `${code}[0-9]*`);
+    if (hit) return null;
+    const rows = db
+      .prepare(
+        "SELECT subject_course, title FROM sections WHERE term = ? ORDER BY subject_course",
+      )
+      .all(term) as { subject_course: string; title: string }[];
+    const example = new Map<string, string>();
+    for (const r of rows) {
+      const m = /^([A-Z]+)(.*)$/.exec(r.subject_course);
+      if (m && !example.has(m[1]))
+        example.set(m[1], `${m[1]} ${m[2]} ${r.title}`);
+    }
+    const close = [...example.keys()]
+      .map((s) => ({ s, d: editDistance(code, s) }))
+      // One letter off, or one code a prefix of the other (MKTG→MKT,
+      // GCOM→GC). Two letters off was mostly noise on the real term list.
+      .filter(({ s, d }) => d <= 1 || s.startsWith(code) || code.startsWith(s))
+      .sort((a, b) => a.d - b.d || a.s.localeCompare(b.s))
+      .slice(0, 4)
+      .map(({ s }) => `${s} (e.g. ${example.get(s)})`);
+    const name = getScheduleDbMeta(db).termDescription;
+    const when = name ? `${name} (${term})` : term;
+    return (
+      `No section with subject "${code}" in ${when}: the code is wrong or the ` +
+      "subject is not offered that term, so nothing was searched. " +
+      (close.length
+        ? `Did you mean ${close.join(" or ")}?`
+        : "No subject code offered that term is close to it; check the code.")
+    );
+  } finally {
+    db.close();
+  }
+}
+
 /** The sections to return for a full match list: all of them (paged by
  *  offset/max) when few, else the most-open page with a PARTIAL RESULT note
  *  that asks for a narrower query. Shared by the snapshot engine and
