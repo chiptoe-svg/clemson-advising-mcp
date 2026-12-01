@@ -18,7 +18,6 @@
 // tools/list with full descriptions), and not prose about what Clemson is.
 // Each line below traces to an observed failure.
 
-import { subjectGlossaryText } from "../clemson-subjects.js";
 import crypto from "crypto";
 
 /**
@@ -139,33 +138,23 @@ export function serverInstructions(
           "only when the documents' CONTENT changes, so it will not churn.",
         ]
       : [];
-  // Clemson's subject codes, where the model reads them before its first
-  // call (Chip, 2026-12-01: "MKTG" was guessed for MKT). Only on the
-  // schedule server, and only when a tool that takes a subject is visible.
-  const glossary =
-    !name.includes("catalog") &&
-    toolNames.some((n) => n === "search-classes" || n === "find-alternatives")
-      ? subjectGlossaryText()
-      : "";
-  const glossaryParagraph = glossary
+  // Clemson's subject codes are a lookup, not loaded into every session
+  // (Chip, 2026-12-01); one line points at it when the reader can call it.
+  const subjectParagraph = toolNames.includes("list-subjects")
     ? [
         "",
-        "SUBJECT CODES (use these; a subject's name as listed also works):",
-        glossary,
+        "SUBJECT CODES. Do not guess a subject code: look it up with",
+        "`list-subjects` (pass term for the ones offered that term), or pass the",
+        'subject\'s name as listed ("Marketing") to the search tools.',
       ]
     : [];
-  // The glossary is part of what a client caches, so it is part of the
-  // version: new subjects make a cached copy stale.
-  const version = toolsetVersion(
-    glossary ? [...toolNames, `subjects:${glossary}`] : toolNames,
-  );
   return [
     specific,
-    ...glossaryParagraph,
+    ...subjectParagraph,
     "",
     SHARED,
     "",
-    `Toolset version: ${version} (${toolNames.length} tools).`,
+    `Toolset version: ${toolsetVersion(toolNames)} (${toolNames.length} tools).`,
     "These instructions change only when the toolset does; cache them against",
     "that version and re-read when it differs.",
     ...skillParagraph,

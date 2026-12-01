@@ -149,7 +149,17 @@ filters: instructor, building/room, days, earliest and latest meeting time,
 open seats only. One of `subject` or `course_number` is required — an unscoped
 whole-term search is refused. Large result sets return the top sections by open
 seats plus a `needsNarrowing` summary. Reads the snapshot; `refresh: true`
-forces a live Banner query for up-to-the-minute seats.
+forces a live Banner query for up-to-the-minute seats. `subject` also takes a
+subject's name as listed ("Marketing"); a subject with no section in the term
+is an error naming the close codes, not an empty result.
+
+#### `list-subjects`
+
+Clemson's subject codes with their names (MKT Marketing, GC Graphic
+Communications), from Banner's own list in `data/clemson-subjects.json`
+(rebuilt by `scripts/clemson-fetch-subjects.ts`). With `term`, only the
+subjects that have sections that term. A lookup, so the list is not loaded into
+every session; the server instructions point at it.
 
 #### `get-course-details`
 

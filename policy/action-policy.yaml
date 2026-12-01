@@ -40,6 +40,13 @@ actions:
     approval: none
     constraints:
       - public_data_only
+  - id: clemson.list_subjects
+    surface: external_read
+    risk: low
+    reversibility: read_only
+    approval: none
+    constraints:
+      - public_data_only
 
   - id: clemson.find_alternatives
     surface: external_read
