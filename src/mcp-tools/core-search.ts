@@ -57,6 +57,13 @@ import {
   unknownSubjectError,
 } from "./section-query.js";
 import { resolveSubject } from "../clemson-subjects.js";
+import {
+  loadRepeatFacts,
+  repeatRoom,
+  repeatRule,
+  type RepeatRoom,
+} from "../repeat-rule.js";
+
 import { toEasternIso } from "../eastern-time.js";
 import { log } from "../log.js";
 import { resolveTerm } from "../term-resolve.js";
@@ -665,6 +672,23 @@ export const findAlternatives: McpToolDefinition = {
             "only if she passes it. A course in a kept CRN counts as the " +
             "same term: it meets only a may-be-concurrent prerequisite.",
         },
+        completed_credits: {
+          type: "object",
+          additionalProperties: { type: "number" },
+          description:
+            'Total credits earned per course, e.g. {"GC 4990": 6}: decides ' +
+            "the room left under a repeat maximum exactly (variable-credit " +
+            "courses need it). Without it, each listing of a code in " +
+            "completed_courses counts one completion at the catalog credits.",
+        },
+        exclude_taken: {
+          type: "boolean",
+          description:
+            "Default true: with completed_courses, a course already taken " +
+            "(completed or in progress) leaves can_add for " +
+            "summary.already_taken unless its repeat rule leaves room. " +
+            "false keeps every course.",
+        },
       },
       required: ["current_crns"],
     },
@@ -702,9 +726,32 @@ export const findAlternatives: McpToolDefinition = {
           lists[key].push(code);
         }
       }
+      const credits = new Map<string, number>();
+      const rawCredits = args.completed_credits;
+      if (rawCredits !== undefined) {
+        if (
+          typeof rawCredits !== "object" ||
+          rawCredits === null ||
+          Array.isArray(rawCredits)
+        )
+          return err(
+            'completed_credits must map course codes to credits, e.g. {"GC 4990": 6}.',
+          );
+        for (const [k, v] of Object.entries(rawCredits)) {
+          const code = normalizeCourseCode(k);
+          if (!code || typeof v !== "number" || !(v >= 0))
+            return err(
+              `completed_credits: ${JSON.stringify(k)}: ${JSON.stringify(v)} ` +
+                'is not a course code with a number of credits, e.g. {"GC 4990": 6}.',
+            );
+          credits.set(code, v);
+        }
+      }
       student = {
         completed: lists.completed_courses,
         inProgress: lists.in_progress_courses,
+        credits,
+        excludeTaken: args.exclude_taken !== false,
       };
     }
 
@@ -844,6 +891,9 @@ export const findAlternatives: McpToolDefinition = {
 interface StudentLists {
   completed: string[];
   inProgress: string[];
+  /** completed_credits: total earned per course. */
+  credits: Map<string, number>;
+  excludeTaken: boolean;
 }
 
 function courseVerdicts(
@@ -877,14 +927,55 @@ function courseVerdicts(
             },
       );
   }
+  // Courses already taken (completed or in progress): out unless the repeat
+  // rule leaves room. An unreadable catalog leaves each one unconfirmed.
+  const withTaken = units as (Units[number] & { already_taken?: TakenNote })[];
+  if (student?.excludeTaken) {
+    const times = new Map<string, number>();
+    for (const c of [...student.completed, ...student.inProgress])
+      times.set(c, (times.get(c) ?? 0) + 1);
+    const facts = loadRepeatFacts(units.map((u) => u.course));
+    for (const u of withTaken) {
+      const n = times.get(u.course);
+      if (!n) continue;
+      const f = facts?.get(u.course);
+      const room: RepeatRoom = facts
+        ? repeatRoom(repeatRule(f?.description), f?.credits ?? null, {
+            times: n,
+            credits: student.credits.get(u.course),
+          })
+        : {
+            verdict: "unconfirmed",
+            reason: "already taken; the catalog could not be read",
+          };
+      u.already_taken = { times: n, ...room };
+    }
+  }
   // Every unit lands in exactly one list. A unit she keeps whole is not an
   // add; one she keeps part of adds the rest. A course she cannot take is
-  // not an add either: it is listed under not_eligible.
+  // not an add either: it is listed under not_eligible, or already_taken.
   const wholeKept = (u: UnitVerdict) => u.already_kept && !u.adds;
-  const fitting = units.filter((u) => u.fits && !wholeKept(u));
-  const adds = fitting.filter((u) => u.prereq_eligibility !== "not_eligible");
+  const fitting = withTaken.filter((u) => u.fits && !wholeKept(u));
+  const takenOut = fitting
+    .filter((u) => u.already_taken?.verdict === "out")
+    .map((u) => ({
+      course: addedName(u),
+      reason: u.already_taken!.reason,
+      ...(u.already_taken!.repeat_credits_left !== undefined
+        ? { repeat_credits_left: u.already_taken!.repeat_credits_left }
+        : {}),
+    }));
+  const adds = fitting.filter(
+    (u) =>
+      u.prereq_eligibility !== "not_eligible" &&
+      u.already_taken?.verdict !== "out",
+  );
   const notEligible = fitting
-    .filter((u) => u.prereq_eligibility === "not_eligible")
+    .filter(
+      (u) =>
+        u.prereq_eligibility === "not_eligible" &&
+        u.already_taken?.verdict !== "out",
+    )
     .map((u) => ({
       course: addedName(u),
       missing: u.missing ?? [],
@@ -912,6 +1003,7 @@ function courseVerdicts(
     text: [
       canAddText(adds),
       ...prereqText(student, notEligible, undetermined),
+      ...takenText(takenOut, adds),
     ].join(" "),
     can_add_count: canAdd.length,
     can_add: canAdd,
@@ -926,6 +1018,7 @@ function courseVerdicts(
     ...(student
       ? { not_eligible: notEligible, prereq_undetermined: undetermined }
       : {}),
+    ...(student?.excludeTaken ? { already_taken: takenOut } : {}),
     ...(run.graduate.length ||
     run.placeholdersOnly.length ||
     run.unpairedLabs.length
@@ -980,6 +1073,35 @@ function courseVerdicts(
     courses: units,
   };
   return { body };
+}
+
+type TakenNote = RepeatRoom & { times: number };
+
+/** The summary sentences about courses already taken. */
+function takenText(
+  out: { course: string; reason: string }[],
+  adds: { already_taken?: TakenNote }[],
+): string[] {
+  const lines: string[] = [];
+  if (out.length)
+    lines.push(
+      `${out.length} more fit but were already taken: ` +
+        `${out.map((t) => `${t.course} (${t.reason})`).join(", ")}.`,
+    );
+  const named = (v: RepeatRoom["verdict"]) =>
+    (adds as (UnitVerdict & { already_taken?: TakenNote })[])
+      .filter((u) => u.already_taken?.verdict === v)
+      .map((u) => `${addedName(u)} (${u.already_taken!.reason})`);
+  const keep = named("keep");
+  if (keep.length)
+    lines.push(`Already taken, but may be repeated: ${keep.join(", ")}.`);
+  const unsure = named("unconfirmed");
+  if (unsure.length)
+    lines.push(
+      `Already taken; room to repeat could not be confirmed for ` +
+        `${unsure.join(", ")} — say so rather than promising the repeat.`,
+    );
+  return lines;
 }
 
 /** The summary sentences about prerequisites — the part a model relays. */
@@ -1214,7 +1336,12 @@ export function makeGetCourseDetails(
             );
           }
           const coreqs = findCoreqs(courseCode);
-          const body: Record<string, unknown> = { ...(c as object) };
+          const body: Record<string, unknown> = {
+            ...(c as object),
+            // The repeat rule, read from the description (Cob_advisor
+            // 2026-12-01).
+            ...repeatRule((c as { description?: string | null }).description),
+          };
           // Same convention as compactSearchResult (clemson-classes.ts):
           // absent means "none" — omit rather than including an empty array.
           if (coreqs.length > 0) body.coreqs = coreqs;
@@ -1271,7 +1398,11 @@ const GET_COURSE_FACTS_DESCRIPTION =
   "No sections, seats, or offering history — use search-classes / " +
   "get-course-offerings for those. Each entry in coreqs comes from the " +
   "catalog's structured corequisite field; a course with none listed has no " +
-  "coreqs field — do not infer one.";
+  "coreqs field — do not infer one. repeatable (yes / no / unknown), " +
+  "repeat_max_credits, repeat_max_times (total completions), " +
+  "repeat_different_topics, repeat_needs_consent and repeat_text are the " +
+  "catalog's repeat rule read from its description; unknown means the " +
+  "wording was not understood, never that the course cannot be repeated.";
 
 /** Injectable for tests — defaults to the real catalog lookups. */
 export interface GetCourseFactsDeps {
@@ -1356,6 +1487,7 @@ export function makeGetCourseFacts(
             prereq_text: c.prereq_text ?? null,
             prereq_parsed: c.prereq_parsed ?? null,
             coreq_parsed: c.coreq_parsed ?? null,
+            ...repeatRule(c.description as string | null | undefined),
             ...reviews.get(code),
           };
           // Same convention as get-course-details: absent means "none listed".

@@ -12,6 +12,7 @@ import {
   getGcGenEd,
 } from "../gc-curriculum.js";
 import { CATALOG_DB } from "../config-mcp.js";
+import { repeatRule } from "../repeat-rule.js";
 import {
   getCourseEntry,
   listProgramOptions,
@@ -766,6 +767,7 @@ export const getCourse: McpToolDefinition = {
           title: row.title,
           credits: row.credits,
           description: row.description,
+          ...repeatRule(row.description),
           prereq_text: prereq?.prereq_text?.trim() || null,
           ...reviewFields(reviewedRules(db), code),
           ...(coreqs.length > 0 ? { coreqs } : {}),
