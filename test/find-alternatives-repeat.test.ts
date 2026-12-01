@@ -40,6 +40,18 @@ process.env.CATALOG_DB = path.join(TMP, "catalog.db");
     "3",
     "Flexography II. May be repeated once for credit with departmental consent.",
   );
+  // Review findings: BE 1990-4990, BUS 3700 and HON 1900 wordings.
+  c(
+    "GC 1990",
+    "1-3",
+    "Projects. May be taken twice for a maximum of six credits.",
+  );
+  c(
+    "GC 3700",
+    "1-2",
+    "Seminar. Each course should be repeated once toward the certificate. May be repeated for a maximum of four credits.",
+  );
+  c("GC 1900", "3", "Honors seminar. Topics vary.");
   cat.close();
 }
 
@@ -98,6 +110,9 @@ const sections = [
   sec("80003", "GC4900", "TR", "1100", "1215"),
   sec("80004", "GC4990", "MW", "1300", "1415"),
   sec("80005", "GC3450", "F", "0900", "1150"),
+  sec("80006", "GC1990", "W", "1500", "1550"),
+  sec("80007", "GC3700", "R", "1500", "1550"),
+  sec("80008", "GC1900", "F", "1300", "1350"),
 ];
 writeScheduleDb({
   term: TERM,
@@ -208,4 +223,28 @@ test("completed_credits must map course codes to numbers", async () => {
     completed_credits: { nope: 3 },
   });
   assert.equal(bad.isError, true);
+});
+
+test("'may be taken twice' leaves room for a second taking (BE 1990)", async () => {
+  const b = await alt({
+    completed_courses: ["GC 1990"],
+    completed_credits: { "GC 1990": 2 },
+  });
+  assert.ok(b.summary.can_add.includes("GC 1990"));
+  assert.equal(unit(b, "GC 1990").already_taken.repeat_credits_left, 4);
+});
+
+test("a stray 'once' is no times cap (BUS 3700)", async () => {
+  const b = await alt({
+    completed_courses: ["GC 3700", "GC 3700"],
+    completed_credits: { "GC 3700": 2 },
+  });
+  assert.ok(b.summary.can_add.includes("GC 3700"));
+  assert.equal(unit(b, "GC 3700").already_taken.repeat_credits_left, 2);
+});
+
+test("topics vary with no repeat sentence stays, unconfirmed", async () => {
+  const b = await alt({ completed_courses: ["GC 1900"] });
+  assert.ok(b.summary.can_add.includes("GC 1900"));
+  assert.equal(unit(b, "GC 1900").already_taken.verdict, "unconfirmed");
 });

@@ -201,3 +201,69 @@ test("odd spacing still reads the cap (BUS 2700 prints a double space)", () => {
     2,
   );
 });
+
+// --- review findings (fresh review, 2026-12-01) ------------------------------
+
+test("'may be taken twice / N times' is yes, counting total completions", () => {
+  // BE 1990-4990
+  const be = repeatRule(D("May be taken twice for a maximum of six credits."));
+  assert.equal(be.repeatable, "yes");
+  assert.equal(be.repeat_max_times, 2);
+  assert.equal(be.repeat_max_credits, 6);
+  // HON 4000
+  const hon = repeatRule(
+    D(
+      "May be taken three times, but only if in conjunction with different courses.",
+    ),
+  );
+  assert.equal(hon.repeatable, "yes");
+  assert.equal(hon.repeat_max_times, 3);
+  // ECE 4920 stays no
+  assert.equal(
+    repeatRule(D("May be taken only once for credit.")).repeatable,
+    "no",
+  );
+});
+
+test("a credit maximum with no repeat sentence is unknown, never no", () => {
+  for (const s of [
+    "A maximum of six internship credits may be earned.", // AGRB 4910
+    "Students may accumulate a maximum of six credits for participation in HORT 2710 and/or HORT 4710.", // HORT 2710
+    "By invitation only for a maximum of three credits.", // MATH 4810
+  ]) {
+    const r = repeatRule(D(s));
+    assert.equal(r.repeatable, "unknown", s);
+    assert.match(r.repeat_text ?? "", /maximum/, s);
+  }
+});
+
+test("a topics-vary course with no repeat sentence is unknown, never no", () => {
+  for (const s of [
+    "Topics vary.",
+    "Topics covered vary depending on instructor.", // ENSP 3000
+    "Topics may vary.", // PHIL 3140
+  ]) {
+    assert.equal(repeatRule(D(s)).repeatable, "unknown", s);
+  }
+});
+
+test("ordinary wordings that are not repeat hints stay no", () => {
+  for (const s of [
+    "Selected topics from integral calculus are introduced.", // MATH 1110
+    "Accelerated intermediate course that may be taken in lieu of SPAN 2010 and SPAN 2020.", // SPAN 2210
+    "Students receive six credits, three of which may be taken in lieu of FR 2020.", // FR 3100
+  ]) {
+    assert.equal(repeatRule(D(s)).repeatable, "no", s);
+  }
+});
+
+test("'once' outside the may-be-repeated sentence sets no times cap (BUS 3700)", () => {
+  const r = repeatRule(
+    D(
+      "Each course should be repeated once toward the certificate. May be repeated for a maximum of four credits.",
+    ),
+  );
+  assert.equal(r.repeatable, "yes");
+  assert.equal(r.repeat_max_times, null);
+  assert.equal(r.repeat_max_credits, 4);
+});

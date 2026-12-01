@@ -5,7 +5,10 @@
 // is read, rather than stored. Side-effect free apart from loadRepeatFacts.
 //
 // A wording this reader does not know is "unknown", never "no": a course
-// wrongly called non-repeatable would vanish from a student's options.
+// wrongly called non-repeatable would vanish from a student's options. A
+// description with no repeat sentence is "no" (the catalog's silence), unless
+// it hints at one: "Topics vary.", "A maximum of six internship credits may
+// be earned." Those are "unknown" too (fresh review, 2026-12-01).
 import Database from "better-sqlite3";
 
 import { CATALOG_DB } from "./config-mcp.js";
@@ -44,6 +47,17 @@ const num = (w: string): number | null =>
 const DIFFERENT_TOPICS =
   /different (?:course )?(?:topics?|disciplines?)|topics? (?:vary|is different)|meaningfully different|(?:differing|other) performance media/i;
 const CONSENT = /consent|approval|by arrangement/i;
+/** Wordings that say a course may be taken more than once. */
+const MAY_REPEAT = /\bmay be (?:repeated|taken (?:once|twice|\w+ times))\b/i;
+/** Hints of a repeat rule in a description with no repeat sentence: a
+ *  credit maximum ("A maximum of six internship credits may be earned") or
+ *  varying topics. Read as "unknown", never "no". */
+const REPEAT_HINT =
+  /maximum\s+(?:of\s+)?\w+\s+(?:\w+\s+)?(?:credits?|hours?)\b|\btopics?(?:\s+\w+){0,2}\s+vary\b|different topics/i;
+/** A sentence about taking the course again ("may be taken twice"), not
+ *  "may be taken in lieu of SPAN 2020". */
+const ABOUT_REPEAT =
+  /repeat|\bmay be taken (?:only )?(?:once|twice|\w+ times)\b/i;
 
 export function repeatRule(description: string | null | undefined): RepeatRule {
   const base: RepeatRule = {
@@ -54,31 +68,42 @@ export function repeatRule(description: string | null | undefined): RepeatRule {
     repeat_needs_consent: false,
     repeat_text: null,
   };
-  const d = (description ?? "").replace(/﻿/g, "").trim();
+  const d = (description ?? "").replace(/\uFEFF/g, "").trim();
   if (!d) return base;
-  const sentences = d
-    .split(/(?<=\.)\s+/)
-    .filter((s) => /repeat/i.test(s))
-    .map((s) => s.trim());
-  if (sentences.length === 0) return { ...base, repeatable: "no" };
+  const all = d.split(/(?<=\.)\s+/).map((s) => s.trim());
+  const sentences = all.filter((s) => ABOUT_REPEAT.test(s));
+  if (sentences.length === 0) {
+    const hints = all.filter((s) => REPEAT_HINT.test(s));
+    return hints.length
+      ? { ...base, repeat_text: hints.join(" ") }
+      : { ...base, repeatable: "no" };
+  }
   const text = sentences.join(" ");
   const out = { ...base, repeat_text: text };
-  if (/\b(?:may|can) ?not be repeated|cannot be repeated/i.test(text))
+  if (
+    /\b(?:may|can) ?not be repeated|cannot be repeated|may be taken only once/i.test(
+      text,
+    )
+  )
     return { ...out, repeatable: "no" };
-  if (!/\bmay be repeated\b/i.test(text)) return out;
+  if (!MAY_REPEAT.test(text)) return out;
 
-  const credits = /maximum\s+(?:of\s+)?(\w+)\s+(?:credits?|hours?)\b/i.exec(
-    text,
-  );
-  const times = /\bonce\b/i.test(text)
-    ? 2
-    : /\btwice\b/i.test(text)
-      ? 3
+  // Times only from the sentences that grant the repeat: "should be repeated
+  // once toward the certificate" is not a cap (BUS 3700). "Repeated once" is
+  // two completions in all; "taken twice" is two.
+  const grant = sentences.filter((s) => MAY_REPEAT.test(s)).join(" ");
+  const taken = /\bmay be taken\b/i.test(grant) ? 0 : 1;
+  const times = /\bonce\b/i.test(grant)
+    ? 1 + taken
+    : /\btwice\b/i.test(grant)
+      ? 2 + taken
       : (() => {
-          const m = /\b(\w+) times\b/i.exec(text);
+          const m = /\b(\w+) times\b/i.exec(grant);
           const n = m ? num(m[1]) : null;
-          return n === null ? null : n + 1;
+          return n === null ? null : n + taken;
         })();
+  const credits =
+    /maximum\s+(?:of\s+)?(\w+)\s+(?:\w+\s+)?(?:credits?|hours?)\b/i.exec(text);
   return {
     ...out,
     repeatable: "yes",

@@ -1401,8 +1401,10 @@ const GET_COURSE_FACTS_DESCRIPTION =
   "coreqs field — do not infer one. repeatable (yes / no / unknown), " +
   "repeat_max_credits, repeat_max_times (total completions), " +
   "repeat_different_topics, repeat_needs_consent and repeat_text are the " +
-  "catalog's repeat rule read from its description; unknown means the " +
-  "wording was not understood, never that the course cannot be repeated.";
+  "catalog's repeat rule read from its description; no means the " +
+  "description has no repeat statement. unknown means it hints at one " +
+  "(topics vary, a credit maximum) or the wording was not understood, " +
+  "never that the course cannot be repeated.";
 
 /** Injectable for tests — defaults to the real catalog lookups. */
 export interface GetCourseFactsDeps {
