@@ -214,6 +214,47 @@ export function rulesFromAudit(audit: unknown): DwRule[] {
   return collect(list(obj(audit).blockArray));
 }
 
+/**
+ * Degree Works' own gen-ed lists (Chip, 2026-12-02: the course list shown on
+ * clicking an attribute in Degree Works), from the newest year held:
+ * <dir>/source/attributes/<year>/<CODE>.txt, comma or line separated. They
+ * add the cross-listed twins the catalog lists leave out.
+ */
+export function dwAttributeLists(dir = defaultDir()): Record<string, string[]> {
+  const base = path.join(dir, "source", "attributes");
+  let years: string[];
+  try {
+    years = fs.readdirSync(base).filter((y) => /^\d{4}-\d{4}$/.test(y));
+  } catch {
+    return {};
+  }
+  const newest = years.sort().pop();
+  if (!newest) return {};
+  const out: Record<string, string[]> = {};
+  for (const f of fs.readdirSync(path.join(base, newest))) {
+    const m = /^([A-Z]+)\.txt$/.exec(f);
+    if (!m) continue;
+    out[m[1]] = fs
+      .readFileSync(path.join(base, newest, f), "utf8")
+      .split(/[,\n]/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  }
+  return out;
+}
+
+/** Catalog gen-ed lists joined with Degree Works' own. */
+export function withDwAttributeLists(
+  catalog: Record<string, string[]>,
+  dir = defaultDir(),
+): Record<string, string[]> {
+  const dw = dwAttributeLists(dir);
+  const out: Record<string, string[]> = { ...catalog };
+  for (const [k, v] of Object.entries(dw))
+    out[k] = [...new Set([...(out[k] ?? []), ...v])];
+  return out;
+}
+
 const cache = new Map<string, { mtimeMs: number; rules: DwRule[] }>();
 
 /** Degree Works' course rules for a program and catalog year, or null when

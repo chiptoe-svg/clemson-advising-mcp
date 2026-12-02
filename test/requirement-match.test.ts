@@ -223,3 +223,21 @@ test("catalog list entries are normalized like course codes", () => {
   );
   assert.equal(r?.verdict, "yes");
 });
+
+// Final review, Important 1: a course on the newest gen-ed list counts even
+// when its only Banner tags come from a term before that category existed
+// (Chip: "as new geneds are added, they are OK to take").
+test("a newest-list course is yes even when older tags lack the attribute", () => {
+  const glch = rule([opt({ subject: "@", number: "@", attributes: ["GLCH"] })]);
+  const r = matchCourse(
+    glch,
+    "HIST 3210",
+    facts({
+      tags: ["STS"],
+      tagSource: "banner",
+      genEdLists: { GLCH: ["HIST 3210"] },
+    }),
+  );
+  assert.equal(r?.verdict, "yes");
+  assert.match(r!.reason, /GLCH gen-ed list/);
+});

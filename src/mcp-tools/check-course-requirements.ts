@@ -7,7 +7,11 @@
 import { readFileSync } from "node:fs";
 
 import { courseTags } from "../clemson-schedule-db.js";
-import { dwProgramsHeld, loadDwRules } from "../dw-rules.js";
+import {
+  dwProgramsHeld,
+  loadDwRules,
+  withDwAttributeLists,
+} from "../dw-rules.js";
 import { getGcRequirementFacts } from "../gc-curriculum.js";
 import { matchCourse, type CourseFacts } from "../requirement-match.js";
 import { assertMcpOperation } from "./permissions.js";
@@ -170,7 +174,11 @@ export const checkCourseRequirements: McpToolDefinition = {
       }
     const term = typeof args.term === "string" ? args.term.trim() : undefined;
     const banner = courseTags(codes, term);
-    const facts = getGcRequirementFacts(year, program, codes);
+    const catalogFacts = getGcRequirementFacts(year, program, codes);
+    const facts = {
+      ...catalogFacts,
+      genEdLists: withDwAttributeLists(catalogFacts.genEdLists),
+    };
     const genEd = genEdPage();
 
     const courses = codes.map((code) => {
@@ -227,8 +235,19 @@ export const checkCourseRequirements: McpToolDefinition = {
           },
         ];
       });
+      // In neither the catalog nor any held term: likely a typo. Say so
+      // rather than answer as for a real course (final review, Important 3).
+      const known = !!facts.courseUrls[code] || !!fromBanner;
       return {
         course: code,
+        ...(known
+          ? {}
+          : {
+              known: false,
+              note:
+                `${code} is not in the catalog or any held term's schedule — ` +
+                "check the code before relying on this answer",
+            }),
         tags_from: fromCaller
           ? "caller"
           : fromBanner

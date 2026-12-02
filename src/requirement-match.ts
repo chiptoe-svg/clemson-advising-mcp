@@ -147,41 +147,46 @@ export function matchCourse(
       return;
     }
     const want = o.attributes.join(" or ");
-    if (facts.tags) {
-      const hit = o.attributes.find((a) => facts.tags!.includes(a));
-      const from =
-        facts.tagSource === "caller"
-          ? "per the audit"
-          : "per Banner's sections";
-      best = hit
-        ? {
-            verdict: "yes",
-            reason: `${code} carries ${hit} (${from})`,
-            option: i,
-          }
-        : {
-            verdict: "maybe",
-            reason:
-              `${code} does not carry ${want} (${from}; it carries ` +
-              `${facts.tags.join(", ") || "none"}); a program substitution ` +
-              "could still allow it",
-            option: i,
-          };
+    const from =
+      facts.tagSource === "caller" ? "per the audit" : "per Banner's sections";
+    const hit = facts.tags
+      ? o.attributes.find((a) => facts.tags!.includes(a))
+      : undefined;
+    if (hit) {
+      best = {
+        verdict: "yes",
+        reason: `${code} carries ${hit} (${from})`,
+        option: i,
+      };
       return;
     }
+    // A course on the newest gen-ed list counts even when the only tags held
+    // come from a term before that category existed (Chip, 2026-12-02: new
+    // gen-eds are OK to take; final review, Important 1).
     const listed = o.attributes.find((a) =>
       (facts.genEdLists[a] ?? []).some((x) => norm(x) === code),
     );
-    best = listed
+    if (listed) {
+      best = {
+        verdict: "yes",
+        reason: `${code} is on the ${listed} gen-ed list`,
+        option: i,
+      };
+      return;
+    }
+    best = facts.tags
       ? {
-          verdict: "yes",
-          reason: `${code} is on the catalog's ${listed} list`,
+          verdict: "maybe",
+          reason:
+            `${code} does not carry ${want} (${from}; it carries ` +
+            `${facts.tags.join(", ") || "none"}); a program substitution ` +
+            "could still allow it",
           option: i,
         }
       : {
           verdict: "maybe",
           reason:
-            `no tags held for ${code} and it is not on the catalog's ${want} ` +
+            `no tags held for ${code} and it is not on the ${want} gen-ed ` +
             "list; a program substitution could still allow it",
           option: i,
         };

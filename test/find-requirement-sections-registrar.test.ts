@@ -155,3 +155,10 @@ test("a name matching two different requirements asks which", async () => {
   assert.equal(r.isError, true);
   assert.match(text(r), /more than one Degree Works requirement/);
 });
+
+// Final review, Important 2: maybe_count counts only real unknowns, not
+// every offered course that lacks the tag (3,155 for Literature live).
+test("maybe_count leaves out courses whose tags are known", async () => {
+  const b = await ok("Arts and Humanities (Literature)");
+  assert.equal(b.registrar_requirement.maybe_count, 0);
+});

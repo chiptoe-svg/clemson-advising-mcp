@@ -5,7 +5,7 @@
 import type Database from "better-sqlite3";
 
 import { courseTags } from "./clemson-schedule-db.js";
-import { loadDwRules, type DwRule } from "./dw-rules.js";
+import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
 import { getGcRequirementFacts } from "./gc-curriculum.js";
 import { matchCourse, type Verdict } from "./requirement-match.js";
 
@@ -94,7 +94,9 @@ export function registrarRequirementCourses(
     .filter((m): m is RegExpExecArray => !!m)
     .map((m) => `${m[1]} ${m[2]}`);
   const tags = courseTags(offered, term);
-  const { genEdLists } = getGcRequirementFacts(year, program, []);
+  const genEdLists = withDwAttributeLists(
+    getGcRequirementFacts(year, program, []).genEdLists,
+  );
   const yes: string[] = [];
   const maybe: { course: string; reason: string }[] = [];
   for (const course of offered) {
@@ -112,7 +114,10 @@ export function registrarRequirementCourses(
       if (v?.verdict === "maybe" && !best) best = v;
     }
     if (best?.verdict === "yes") yes.push(course);
-    else if (best?.verdict === "maybe")
+    // A course whose tags are known and lack the attribute could count only
+    // by substitution; counting those would report nearly every course
+    // (final review, Important 2). Only real unknowns are counted.
+    else if (best?.verdict === "maybe" && !t)
       maybe.push({ course, reason: best.reason });
   }
   if (yes.length > MAX_REGISTRAR_COURSES)

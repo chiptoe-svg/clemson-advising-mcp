@@ -249,14 +249,42 @@ test("a major course is not listed as a gen-ed maybe", async () => {
 });
 
 test("with no tag information at all, a gen-ed maybe stays in counts_for", async () => {
-  // GEOL 1250 is in no held term and on no catalog list here.
+  // ART 1999 is in no held term and on no list here.
+  const b = await ok({
+    courses: ["ART 1999"],
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  const c = course(b, "ART 1999");
+  assert.equal(c.tags_from, "catalog list");
+  assert.equal(rule(c, "21-1")?.verdict, "maybe");
+  assert.match(rule(c, "21-1").reason, /no tags held/);
+});
+
+// Final review, Important 4: Chip's Degree Works gen-ed lists
+// (state/registrar/source/attributes/<year>/<CODE>.txt) cover courses never
+// offered in a held term and absent from the catalog list.
+test("Degree Works' own gen-ed list makes a never-offered course yes", async () => {
   const b = await ok({
     courses: ["GEOL 1250"],
     program: GC,
     catalog_year: "2025-2026",
   });
-  const c = course(b, "GEOL 1250");
-  assert.equal(c.tags_from, "catalog list");
-  assert.equal(rule(c, "21-1")?.verdict, "maybe");
-  assert.match(rule(c, "21-1").reason, /no tags held/);
+  const r = rule(course(b, "GEOL 1250"), "21-1");
+  assert.equal(r.verdict, "yes");
+  assert.match(r.reason, /GLCH gen-ed list/);
+});
+
+// Final review, Important 3: a code in neither the catalog nor any held term
+// (a typo) must not read as an ordinary course that can count.
+test("a course found nowhere is flagged unknown", async () => {
+  const b = await ok({
+    courses: ["ZZZ 1000", "ENGL 2120"],
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  const z = course(b, "ZZZ 1000");
+  assert.equal(z.known, false);
+  assert.match(z.note, /not in the catalog/);
+  assert.equal("known" in course(b, "ENGL 2120"), false);
 });
