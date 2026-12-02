@@ -105,8 +105,9 @@ export function alsoCountsFor(
   const major = majorSubject(rules);
   const inMajorSubject = major ? course.split(" ")[0] === major : undefined;
   const out: string[] = [];
-  for (const r of rules) {
+  for (const r of oneCopyEach(rules)) {
     if (ids.has(r.id) || isOpenRule(r) || r.dontShare) continue;
+    if (target.some((t) => sameRequirement(t, r))) continue;
     if (groups.has(r.group?.id) || groups.has(r.parent?.id)) continue;
     const shares = [...targetLayers].map((l) =>
       sharePolicy(l, r.layer ?? "major", catalogYear, { inMajorSubject }),
@@ -123,6 +124,27 @@ export function alsoCountsFor(
     }
   }
   return [...new Set(out)];
+}
+
+/** Two Degree Works rules are one requirement printed twice when label,
+ *  need, unit and courses all match (the REACH Act requirement sits in its
+ *  own block and again inside the major block). */
+function sameRequirement(a: DwRule, b: DwRule): boolean {
+  return (
+    a.dwLabel === b.dwLabel &&
+    a.need === b.need &&
+    a.unit === b.unit &&
+    JSON.stringify([a.options, a.except]) ===
+      JSON.stringify([b.options, b.except])
+  );
+}
+
+/** Rules with each requirement's later copies left out. */
+export function oneCopyEach(rules: DwRule[]): DwRule[] {
+  const kept: DwRule[] = [];
+  for (const r of rules)
+    if (!kept.some((k) => sameRequirement(k, r))) kept.push(r);
+  return kept;
 }
 
 /** The subject code the major layer's named courses use most, or null. */
