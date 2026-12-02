@@ -503,8 +503,22 @@ export function makeFindRequirementSections(
             programName,
             resolvedYear,
             requirement,
+            subjects,
           );
           if (found.kind === "error") return err(found.message);
+          if (found.kind === "open")
+            return okJson({
+              term,
+              program: programName,
+              catalog_year: resolvedYear,
+              requirement: found.label,
+              open_rule: true,
+              accepts: found.accepts,
+              next:
+                'Any such course counts. Name subjects (e.g. subjects: ["ENGL"]) ' +
+                "to see sections; days or times alone are not enough to list them.",
+              _source: "Clemson Degree Works rules (What-If export)",
+            });
           if (found.kind === "found") {
             registrar = found.info;
             rule = {

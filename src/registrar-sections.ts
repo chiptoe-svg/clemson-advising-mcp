@@ -9,9 +9,6 @@ import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
 import { getGcRequirementFacts } from "./gc-curriculum.js";
 import { matchCourse, type Verdict } from "./requirement-match.js";
 
-/** More courses than this can count and the answer stops being a list. */
-export const MAX_REGISTRAR_COURSES = 60;
-
 const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** The rules a name means: an id; else rules, groups or subsets whose label
@@ -39,8 +36,33 @@ function heading(matched: DwRule[]): string | null {
   return matched.length === 1 ? matched[0].label : [...heads][0];
 }
 
+/** A rule that admits any course in a whole level band with no condition
+ *  ("Required Electives": @ 0001:4999, @ 5000:6999). Listing its sections
+ *  is pointless; it is answered in one line (Chip, 2026-12-02). */
+export function isOpenRule(rule: DwRule): boolean {
+  return (
+    rule.options.length > 0 &&
+    rule.options.every(
+      (o) =>
+        o.subject === "@" &&
+        o.attributes.length === 0 &&
+        (o.number === "@" ||
+          (o.numberEnd !== null &&
+            Number(o.numberEnd) - Number(o.number) >= 999)),
+    )
+  );
+}
+
+const describeOpen = (rule: DwRule) =>
+  rule.options
+    .map((o) =>
+      o.number === "@" ? "any course" : `any course ${o.number}–${o.numberEnd}`,
+    )
+    .join(", or ");
+
 export type RegistrarLookup =
   | { kind: "none"; labels: string[] }
+  | { kind: "open"; label: string; accepts: string }
   | { kind: "error"; message: string }
   | {
       kind: "found";
@@ -68,6 +90,7 @@ export function registrarRequirementCourses(
   program: string,
   year: string,
   name: string,
+  subjects: readonly string[] = [],
 ): RegistrarLookup {
   const rules = loadDwRules(program, year);
   if (!rules) return { kind: "none", labels: [] };
@@ -83,6 +106,13 @@ export function registrarRequirementCourses(
         `${[...new Set(matched.map((r) => r.label))].join("; ")}. Name one.`,
     };
 
+  if (subjects.length === 0 && matched.every(isOpenRule))
+    return {
+      kind: "open",
+      label: head,
+      accepts: matched.map(describeOpen).join("; or "),
+    };
+
   const offered = (
     schedDb
       .prepare(
@@ -92,7 +122,8 @@ export function registrarRequirementCourses(
   )
     .map((r) => /^([A-Z]{2,4})(\d{4}[A-Z]?)$/.exec(r.c))
     .filter((m): m is RegExpExecArray => !!m)
-    .map((m) => `${m[1]} ${m[2]}`);
+    .map((m) => `${m[1]} ${m[2]}`)
+    .filter((c) => subjects.length === 0 || subjects.includes(c.split(" ")[0]));
   const tags = courseTags(offered, term);
   const genEdLists = withDwAttributeLists(
     getGcRequirementFacts(year, program, []).genEdLists,
@@ -120,14 +151,6 @@ export function registrarRequirementCourses(
     else if (best?.verdict === "maybe" && !t)
       maybe.push({ course, reason: best.reason });
   }
-  if (yes.length > MAX_REGISTRAR_COURSES)
-    return {
-      kind: "error",
-      message:
-        `${yes.length} courses offered in ${term} can count for "${head}" — ` +
-        "too many to list as sections. Ask about specific courses with " +
-        "check-course-requirements, or narrow with search-classes.",
-    };
   const first = matched[0];
   return {
     kind: "found",
