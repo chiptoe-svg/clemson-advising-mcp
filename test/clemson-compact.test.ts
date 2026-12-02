@@ -20,6 +20,7 @@ function section(over: Partial<ClemsonSection> = {}): ClemsonSection {
     instructionalMethod: "Traditional",
     partOfTerm: "1",
     crossList: "GC3",
+    attributes: [{ code: "GLCH", description: "Global Challenges" }],
     creditHours: 3,
     enrollment: 20,
     maxEnrollment: 30,
@@ -168,6 +169,9 @@ const FIELD_POLICY: Record<keyof ClemsonSection, FieldPolicy> = {
   // Banner cross-list group ("GC3"); null means not cross-listed or, in older
   // snapshots, not recorded — absent either way.
   crossList: "omit-when-null",
+  // Banner section attributes; absent means none reported (or, from an older
+  // snapshot, not recorded). An empty list is dropped like any other.
+  attributes: "omit-when-null",
   // These four carry meaningful zeros. seatsAvailable:0 means FULL — omitting
   // it would make a full section look like one with no reported seat count.
   enrollment: "always",
@@ -224,6 +228,7 @@ test("an empty section omits exactly the fields its policy allows", () => {
           instructionalMethod: null,
           partOfTerm: null,
           crossList: null,
+          attributes: [],
           creditHours: null,
           enrollment: 0,
           maxEnrollment: 0,

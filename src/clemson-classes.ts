@@ -77,6 +77,13 @@ export interface ClemsonSection {
    * (2026-10-30). Optional: snapshots written before then lack it.
    */
   crossList?: string | null;
+  /**
+   * Banner's section attributes (NONL, GLCH, HONR, CONS, …), every one kept
+   * (Chip, 2026-12-02): Degree Works decides gen-ed rules from these tags.
+   * Same search response, previously dropped. Absent = not read (snapshots
+   * written before then); [] = Banner listed none.
+   */
+  attributes?: SectionAttribute[];
   creditHours: number | null;
   enrollment: number;
   maxEnrollment: number;
@@ -86,6 +93,11 @@ export interface ClemsonSection {
   open: boolean;
   instructors: ClemsonInstructor[];
   meetings: ClemsonMeeting[];
+}
+
+export interface SectionAttribute {
+  code: string;
+  description: string | null;
 }
 
 export interface ClemsonSearchParams {
@@ -245,6 +257,24 @@ function arr(v: unknown): Record<string, unknown>[] {
 function str(v: unknown): string | null {
   return typeof v === "string" && v ? v : null;
 }
+/** Banner's attribute descriptions carry HTML entities ("Arts &amp; Hum"). */
+function decodeEntities(t: string): string {
+  return t
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+function sectionAttributes(v: unknown): SectionAttribute[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  return arr(v)
+    .map((a) => ({
+      code: str(a.code)?.trim() ?? "",
+      description: str(a.description) && decodeEntities(String(a.description)),
+    }))
+    .filter((a) => a.code !== "");
+}
 function num(v: unknown): number {
   return typeof v === "number" ? v : Number(v ?? 0) || 0;
 }
@@ -296,6 +326,9 @@ export function mapSection(r: Record<string, unknown>): ClemsonSection {
     instructionalMethod: str(r.instructionalMethodDescription),
     partOfTerm: str(r.partOfTerm),
     crossList: str(r.crossList),
+    ...(Array.isArray(r.sectionAttributes)
+      ? { attributes: sectionAttributes(r.sectionAttributes) }
+      : {}),
     // The section's own credits first. creditHourLow/High are the COURSE's
     // range: preferring the low end put every variable-credit section at its
     // minimum (GC 4900 005, 3 credits, read as 1; 2026-10-30). A fixed-credit

@@ -129,6 +129,20 @@ export function minsToHHMM(m: number): string {
 /** Insert sections with their meetings and instructors. The caller owns the
  *  transaction. Shared by the full write and the slice write-back, so both
  *  store a section the same way. */
+/** Banner section attributes, every one (2026-12-02): NONL, GLCH, HONR, …
+ *  Created by insertSections, so snapshots written before it gain it on
+ *  their next write. Meta "attributes" = "recorded" when every section's
+ *  list was read from Banner. */
+const SECTION_ATTRIBUTES_DDL = `
+  CREATE TABLE IF NOT EXISTS section_attributes (
+    crn         TEXT NOT NULL,
+    term        TEXT NOT NULL,
+    code        TEXT NOT NULL,
+    description TEXT,
+    PRIMARY KEY (crn, term, code)
+  );
+`;
+
 function insertSections(
   db: Database.Database,
   term: string,
@@ -146,6 +160,10 @@ function insertSections(
     INSERT INTO meetings (crn, term, day, start_min, end_min, building, room, type)
     VALUES (?,?,?,?,?,?,?,?)
   `);
+  db.exec(SECTION_ATTRIBUTES_DDL);
+  const insertAttribute = db.prepare(
+    "INSERT OR REPLACE INTO section_attributes (crn, term, code, description) VALUES (?,?,?,?)",
+  );
   const insertInstructor = db.prepare(`
     INSERT OR REPLACE INTO instructors (crn, term, name, email, primary_i)
     VALUES (?,?,?,?,?)
@@ -188,6 +206,8 @@ function insertSections(
         );
       }
     }
+    for (const at of s.attributes ?? [])
+      insertAttribute.run(s.crn, term, at.code, at.description);
     for (const inst of s.instructors) {
       insertInstructor.run(
         s.crn,
@@ -225,6 +245,8 @@ export function writeScheduleDb(snap: ClemsonTermSnapshot): boolean {
       // from an older .json.gz archive does not, and must not claim it.
       if (snap.sections.every((s) => s.crossList !== undefined))
         setMeta.run("cross_list", "recorded");
+      if (snap.sections.every((s) => s.attributes !== undefined))
+        setMeta.run("attributes", "recorded");
 
       db.transaction(() => insertSections(db, snap.term, snap.sections))();
     } finally {
@@ -361,9 +383,14 @@ export function writeScheduleSlice(
           "DELETE FROM meetings WHERE crn = ? AND term = ?",
           "DELETE FROM instructors WHERE crn = ? AND term = ?",
           "DELETE FROM sections WHERE crn = ? AND term = ?",
+        ];
+        db.exec(SECTION_ATTRIBUTES_DDL);
+        const delStmts = [
+          ...del,
+          "DELETE FROM section_attributes WHERE crn = ? AND term = ?",
         ].map((q) => db.prepare(q));
         for (const crn of new Set([...gone, ...unique.map((s) => s.crn)]))
-          for (const d of del) d.run(crn, term);
+          for (const d of delStmts) d.run(crn, term);
         insertSections(db, term, unique);
         if (slice.complete)
           db.prepare("INSERT OR REPLACE INTO slice_fetched VALUES (?, ?)").run(
@@ -502,6 +529,18 @@ export function backfillBannerFields(
     return { ok: false, reason: String(err) };
   } finally {
     removeSqliteFiles(tmp);
+  }
+}
+
+/** Whether every section's attribute list was read from Banner. */
+export function attributesRecorded(db: Database.Database): boolean {
+  try {
+    const row = db
+      .prepare("SELECT value FROM meta WHERE key = 'attributes'")
+      .get() as { value: string } | undefined;
+    return row?.value === "recorded";
+  } catch {
+    return false;
   }
 }
 
