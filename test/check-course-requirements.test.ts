@@ -306,3 +306,89 @@ test("the answer quotes that year's double-counting policy and links it", async 
     catalog: "https://catalog.clemson.edu/content.php?catoid=46&navoid=1771",
   });
 });
+
+test("with a concentration, its own requirements count in the concentration layer", async () => {
+  const b = await ok({
+    courses: ["PKSC 4500", "GC 4400"],
+    program: GC,
+    catalog_year: "2025-2026",
+    concentration: "Test Printing",
+  });
+  assert.deepEqual(b.concentration, {
+    name: "Emphasis in Test Printing",
+    code: "E901",
+  });
+  const fin = course(b, "PKSC 4500").counts_for;
+  assert.deepEqual(
+    fin.map((r: any) => [r.label, r.layer, r.verdict]),
+    [["Advanced Finishing (3 Cr)", "concentration", "yes"]],
+  );
+  const layers = course(b, "GC 4400").counts_for.map((r: any) => r.layer);
+  assert.deepEqual(layers.sort(), ["concentration", "major"]);
+});
+
+test("without a concentration, the ones held are named", async () => {
+  const b = await ok({
+    courses: ["GC 4400"],
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  assert.deepEqual(b.concentrations_held, [
+    "Emphasis in Test Printing",
+    "Emphasis in Retired, Old Media",
+  ]);
+});
+
+test("a concentration not held is an error naming those held", async () => {
+  const res = await call({
+    courses: ["GC 4400"],
+    program: GC,
+    catalog_year: "2025-2026",
+    concentration: "Packaging",
+  });
+  assert.equal(res.isError, true);
+  assert.match((res.content[0] as { text: string }).text, /Test Printing/);
+});
+
+test("a retired concentration says so in Degree Works' words", async () => {
+  const b = await ok({
+    courses: ["GC 4400"],
+    program: GC,
+    catalog_year: "2025-2026",
+    concentration: "Old Media",
+  });
+  assert.match(b.concentration_note, /changed to Test Printing/);
+});
+
+test("get-degree-requirements reads a concentration's rules, and names those held", async () => {
+  const { registrarRequirements } = await import("../src/mcp-tools/catalog.ts");
+  const read = async (args: Record<string, unknown>) =>
+    (await registrarRequirements.handler({
+      program: GC,
+      catalog_year: "2025-2026",
+      ...args,
+    })) as CallToolResult;
+  const body = async (args: Record<string, unknown>) =>
+    JSON.parse(((await read(args)).content[0] as { text: string }).text);
+  const plain = await body({});
+  assert.deepEqual(plain.concentrations_held, [
+    "Emphasis in Test Printing",
+    "Emphasis in Retired, Old Media",
+  ]);
+  assert.equal(
+    plain.dw_rules.some((r: any) => r.layer === "concentration"),
+    false,
+  );
+  const c = await body({ concentration: "E901" });
+  assert.equal(c.concentration.name, "Emphasis in Test Printing");
+  assert.deepEqual(
+    c.dw_rules
+      .filter((r: any) => r.layer === "concentration")
+      .map((r: any) => r.dwLabel),
+    ["Printing Elective (3 Cr)", "Advanced Finishing (3 Cr)"],
+  );
+  const old = await body({ concentration: "Old Media" });
+  assert.match(old.concentration_note, /changed to Test Printing/);
+  const bad = await read({ concentration: "Packaging" });
+  assert.equal(bad.isError, true);
+});

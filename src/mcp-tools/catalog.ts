@@ -13,7 +13,11 @@ import {
 } from "../gc-curriculum.js";
 import { CATALOG_DB } from "../config-mcp.js";
 import { repeatRule } from "../repeat-rule.js";
-import { loadDwRules } from "../dw-rules.js";
+import {
+  dwConcentrationsHeld,
+  loadDwConcentration,
+  loadDwRules,
+} from "../dw-rules.js";
 import {
   getCourseEntry,
   listProgramOptions,
@@ -1096,6 +1100,14 @@ export const registrarRequirements: McpToolDefinition = {
         },
         name: { type: "string", description: NAME_ALIAS_DESCRIPTION },
         year: { type: "string", description: YEAR_ALIAS_DESCRIPTION },
+        concentration: {
+          type: "string",
+          description:
+            "Optional: a concentration or emphasis area of the program (e.g. " +
+            '"Real Estate" or its code "E140"): dw_rules then include its ' +
+            "requirements (layer concentration). Without it, " +
+            "concentrations_held names those available.",
+        },
       },
       additionalProperties: false,
     },
@@ -1118,9 +1130,22 @@ export const registrarRequirements: McpToolDefinition = {
       const empty = res.requirements.length === 0;
       // Degree Works' own rules, exact (What-If exports, 2026-12-02): both
       // ends of every range, each option's conditions, the shared flag.
-      const dwRules = loadDwRules(program, year);
+      // With a concentration: the major's audit with that emphasis chosen.
+      const asked =
+        typeof args.concentration === "string" && args.concentration.trim()
+          ? args.concentration.trim()
+          : null;
+      const conc = asked ? loadDwConcentration(program, year, asked) : null;
+      if (conc && "error" in conc) return err(conc.error);
+      const dwRules = conc ? conc.rules : loadDwRules(program, year);
+      const held = conc
+        ? []
+        : dwConcentrationsHeld(program, year).map((c) => c.name);
       return okJson({
         program,
+        ...(conc ? { concentration: conc.concentration } : {}),
+        ...(conc?.remark ? { concentration_note: conc.remark } : {}),
+        ...(held.length ? { concentrations_held: held } : {}),
         catalog_year: year,
         audit_date: res.audit_date,
         requirements: res.requirements,

@@ -5,7 +5,13 @@
 import type Database from "better-sqlite3";
 
 import { courseTags } from "./clemson-schedule-db.js";
-import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
+import {
+  dwConcentrationsHeld,
+  loadDwConcentration,
+  loadDwRules,
+  withDwAttributeLists,
+  type DwRule,
+} from "./dw-rules.js";
 import { catalogRulesAsDw, getGcRequirementFacts } from "./gc-curriculum.js";
 import { sharePolicy, type Layer } from "./double-counting.js";
 import { GEN_ED_AREAS, genEdAreaOf } from "./gen-ed-areas.js";
@@ -159,7 +165,14 @@ function majorSubject(rules: DwRule[]): string | null {
 }
 
 export type RegistrarLookup =
-  | { kind: "none"; labels: string[]; held: boolean }
+  | {
+      kind: "none";
+      labels: string[];
+      held: boolean;
+      /** The program's concentrations held, when none was given: the name
+       *  may be one of theirs. */
+      concentrations: string[];
+    }
   | { kind: "open"; label: string; accepts: string; hasExcept: boolean }
   | { kind: "error"; message: string }
   | {
@@ -178,6 +191,8 @@ export type RegistrarLookup =
         rules_from: "degree works" | "banner tags";
         maybe_count: number;
         maybe_examples: { course: string; reason: string }[];
+        /** The concentration whose audit was read, when one was given. */
+        concentration?: { name: string; code: string };
       };
       /** course → other requirements it can also count for. */
       alsoCountsFor: Map<string, string[]>;
@@ -196,8 +211,15 @@ export function registrarRequirementCourses(
   year: string,
   name: string,
   subjects: readonly string[] = [],
+  concentration?: string,
 ): RegistrarLookup {
-  const held = loadDwRules(program, year);
+  // With a concentration: Degree Works' audit of the major with that
+  // emphasis chosen (the major's rules plus the concentration's).
+  const conc = concentration
+    ? loadDwConcentration(program, year, concentration)
+    : null;
+  if (conc && "error" in conc) return { kind: "error", message: conc.error };
+  const held = conc ? conc.rules : loadDwRules(program, year);
   const rules = held ?? [];
   let matched = rulesNamed(rules, name);
   // A catalog plan's gen-ed slot ("Global Challenges Requirement"): Degree
@@ -229,6 +251,9 @@ export function registrarRequirementCourses(
       kind: "none",
       labels: [...new Set(rules.map((r) => r.label))],
       held: !!held,
+      concentrations: conc
+        ? []
+        : dwConcentrationsHeld(program, year).map((c) => c.name),
     };
   const head = heading(matched);
   if (!head)
@@ -308,6 +333,7 @@ export function registrarRequirementCourses(
       rules_from: fromTags ? "banner tags" : "degree works",
       maybe_count: maybe.length,
       maybe_examples: maybe.slice(0, 5),
+      ...(conc ? { concentration: conc.concentration } : {}),
     },
   };
 }
