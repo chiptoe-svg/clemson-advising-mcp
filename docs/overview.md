@@ -550,8 +550,10 @@ minimum, a standing or consent gate, or did not parse), and the caller is told
 to read `prereqText` rather than report the student ineligible. Roughly a third
 of Clemson courses with prerequisites fall in that class. Besides the catalog's
 slots it fills any Degree Works requirement by name or id. Answers list whole
-courses, ranked — courses that also count for another requirement first, then
-prerequisites met, then open seats — a page at a time (`limit`, `offset`) with
+courses, ranked — prerequisites met first, then courses that unlock more of the
+program's later planned courses (`unlocks`; Chip: what matters most for
+graduating on time), then open seats, with counting twice only a tie-breaker —
+a page at a time (`limit`, `offset`) with
 a by-subject breakdown of the rest; a busy course shows its most open sections;
 a requirement that admits any course answers in one line until `subjects`
 narrows it. An unknown requirement name returns the valid names. `completed_courses` is the one

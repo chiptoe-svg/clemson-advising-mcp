@@ -21,6 +21,7 @@ import {
 } from "./catalog-read.js";
 import type { DwRule } from "./dw-rules.js";
 import { areaRule, genEdAreaOf } from "./gen-ed-areas.js";
+import { programUnlocks } from "./program-unlocks.js";
 
 /**
  * A catalog lookup that named a program the catalog year does not have. Carries
@@ -286,5 +287,46 @@ export function catalogYearsFor(
     );
   } catch {
     return [];
+  }
+}
+
+/** A program/year's planned courses: its fixed courses and every option of
+ *  its one-of choices (the courses whose prerequisites decide graduating on
+ *  time). Empty when the catalog lacks the program/year. */
+export function planCourses(year: string, program: string): string[] {
+  try {
+    return withCatalog((db) => {
+      const plan = getProgramPlanRow(db, year, program);
+      return [
+        ...new Set(
+          plan.groups.flatMap((g) =>
+            g.items.flatMap((it) =>
+              it.kind === "fixed_course" && it.course_code
+                ? [it.course_code]
+                : it.kind === "choice"
+                  ? it.one_of
+                  : [],
+            ),
+          ),
+        ),
+      ];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** prerequisite → the program's planned courses (not completed) it unlocks. */
+export function programUnlocksFor(
+  year: string,
+  program: string,
+  completed: ReadonlySet<string>,
+): Map<string, string[]> {
+  const planned = planCourses(year, program);
+  if (planned.length === 0) return new Map();
+  try {
+    return withCatalog((db) => programUnlocks(db, planned, completed));
+  } catch {
+    return new Map();
   }
 }

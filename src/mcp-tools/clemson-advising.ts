@@ -18,7 +18,11 @@ import { CATALOG_DB } from "../config-mcp.js";
 import { openScheduleDb, getScheduleDbMeta } from "../clemson-schedule-db.js";
 import { querySectionsEngine, type EngineSection } from "./section-query.js";
 import { resolveTerm } from "../term-resolve.js";
-import { getGcRequirementRules as getGcRequirementRulesLive } from "../gc-curriculum.js";
+import {
+  getGcRequirementRules as getGcRequirementRulesLive,
+  programUnlocksFor,
+} from "../gc-curriculum.js";
+import { normalizeCourseCode } from "../catalog-read.js";
 import { UNTIMED_FILTER_NOTE } from "./section-query.js";
 import { prereqEligibility } from "../prereq-eligibility.js";
 import { assertMcpOperation } from "./permissions.js";
@@ -265,8 +269,9 @@ export function makeFindRequirementSections(
         "program's latest), completed_courses, fits_around_crns, days, " +
         "no_meeting_before, no_meeting_after, exclude_days, open_seats_only, " +
         "subjects (narrow to subject codes). Answers list whole COURSES, " +
-        "ranked — those that also count for another requirement " +
-        "(also_counts_for) first, then prerequisites met, then open seats — " +
+        "ranked — prerequisites met first, then those that unlock more of " +
+        "the program's later planned courses (unlocks), then open seats; " +
+        "also_counts_for only breaks ties — " +
         "the top `limit` (default 12) with their sections; `more` and " +
         "`offset` page on and by_subject says where the rest are, so ask " +
         "the student for a preference rather than listing everything. A " +
@@ -784,10 +789,25 @@ export function makeFindRequirementSections(
               ? ("undetermined" as const)
               : ("not_eligible" as const);
         };
+        // Chip: courses that satisfy the program's later prerequisites
+        // matter most for graduating on time.
+        const unlocksMap = resolvedYear
+          ? programUnlocksFor(
+              resolvedYear,
+              programName,
+              new Set(
+                [...completedSet].map(
+                  (c) => normalizeCourseCode(c) ?? c.toUpperCase(),
+                ),
+              ),
+            )
+          : new Map<string, string[]>();
         const ranked = rankCourses(
           courseEntries.map((c) => ({
             ...c,
             prereq: prereqOf(c.course),
+            unlocks: (unlocksMap.get(c.course) ?? []).length,
+            unlockList: unlocksMap.get(c.course) ?? [],
             openSeats: c.open_seats,
             hasFittingOpenSeat: c.open_sections > 0,
             alsoCountsFor: alsoCounts.get(c.course) ?? [],
@@ -813,6 +833,7 @@ export function makeFindRequirementSections(
             sections_total: c.sections_total,
             open_sections: c.open_sections,
             open_seats: c.open_seats,
+            ...(c.unlockList.length ? { unlocks: c.unlockList } : {}),
             ...(c.alsoCountsFor.length
               ? { also_counts_for: c.alsoCountsFor }
               : {}),

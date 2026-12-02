@@ -83,7 +83,13 @@ const PB = "Pre-Business";
       (1, 'slot', NULL, NULL, 'Arts and Humanities (Literature) Requirement', 3, 1),
       (2, 'slot', NULL, NULL, 'Social Science Requirement', 3, 1),
       (2, 'slot', NULL, NULL, 'Global Challenges Requirement', 3, 2),
-      (2, 'fixed_course', 'ECON 2110', NULL, NULL, 3, 3);
+      (2, 'fixed_course', 'ECON 2110', NULL, NULL, 3, 3),
+      (1, 'fixed_course', 'GC 3400', NULL, NULL, 3, 2);
+    INSERT INTO course (code, subject, number, prereq_parsed) VALUES
+      ('GC 3400', 'GC', '3400', '["GC 2400"]'),
+      ('GC 2400', 'GC', '2400', '["ENGL 2120"]'),
+      ('ENGL 2120', 'ENGL', '2120', '[]'),
+      ('ENGL 2130', 'ENGL', '2130', '[]');
     INSERT INTO gen_ed_category (catalog_year_id, name, allowed_courses, subcategories) VALUES
       (2, 'Global Challenges', '["HIST 3210"]', NULL);
   `);
@@ -118,13 +124,14 @@ writeScheduleDb({
   term: "202701",
   termDescription: "Spring 2027",
   fetchedAt: "2026-12-02T00:00:00Z",
-  sectionCount: 5,
+  sectionCount: 6,
   sections: [
     sec("1", "PHIL1010", ["NONL"]),
     sec("2", "ENGL2120", ["LIT"]),
     sec("3", "MKT3030", []),
     sec("4", "HIST3210", ["GLCH"]),
     sec("5", "ANTH2010", ["SOSC"]),
+    { ...sec("6", "ENGL2130", ["LIT"]), seatsAvailable: 50 },
   ],
 });
 
@@ -237,10 +244,40 @@ test("find-requirement-sections fills a pre-export year's gen-ed plan slot by ta
   });
   assert.equal(r.isError, undefined, text(r));
   const b = JSON.parse(text(r));
+  assert.ok(b.courses.some((c: any) => c.course === "ENGL 2120"));
+});
+
+// Chip: courses that satisfy future prereqs matter most for graduating on
+// time, so one that unlocks the program's later courses outranks open seats.
+test("a course that unlocks later program courses ranks above one with more seats", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature) Requirement",
+    program: GC,
+    catalog_year: "2022-2023",
+  });
+  const b = JSON.parse(text(r));
   assert.deepEqual(
     b.courses.map((c: any) => c.course),
-    ["ENGL 2120"],
+    ["ENGL 2120", "ENGL 2130"],
   );
+  // GC 2400 is a link in the chain, not a planned course: not counted.
+  assert.deepEqual(b.courses[0].unlocks, ["GC 3400"]);
+  assert.equal("unlocks" in b.courses[1], false);
+});
+
+test("a completed program course is not counted as unlocked", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature) Requirement",
+    program: GC,
+    catalog_year: "2022-2023",
+    completed_courses: ["GC 3400"],
+  });
+  const b = JSON.parse(text(r));
+  assert.deepEqual(
+    b.courses.map((c: any) => c.course),
+    ["ENGL 2130", "ENGL 2120"],
+  );
+  assert.equal(b.courses.some((c: any) => "unlocks" in c), false);
 });
 
 test("the plan's slot name reaches Degree Works' own rule where it is held", async () => {

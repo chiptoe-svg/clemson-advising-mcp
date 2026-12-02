@@ -160,7 +160,9 @@ per open slot → `check-conflicts` on the candidate set. For lab pairs, confirm
   Besides the catalog's named slots it fills any Degree Works requirement of
   the programs whose rules are held ("Arts and Humanities (Literature)",
   "Global Challenges"); `check-course-requirements` says what one course can
-  count for. Large answers are a ranked page (`more`, `offset`, `by_subject`):
+  count for. Large answers are a ranked page (`more`, `offset`, `by_subject`),
+  prerequisites met first, then courses that `unlocks` later planned courses —
+  say what each unlocks, it is what keeps a student on time:
   ask the student for a subject or time preference instead of paging through
   everything; an `open_rule` answer needs `subjects` before it lists sections. For other programs, use `search-classes` with course codes from
   `get-program-plan` or `get-program-requirements`.
