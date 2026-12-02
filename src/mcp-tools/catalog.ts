@@ -19,6 +19,7 @@ import {
   listProgramOptions,
   normalizeCourseCode,
 } from "../catalog-read.js";
+import { scheduleCourseFacts } from "../clemson-schedule-db.js";
 import { checkCourses } from "./check-course-requirements.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
@@ -730,9 +731,17 @@ export const getCourse: McpToolDefinition = {
         found: {
           type: "boolean",
           description:
-            "True if this catalog has an entry for the course. FALSE IS AUTHORITATIVE — " +
-            "the catalog was read and has no such course. A catalog that could not be " +
-            "read returns an ERROR instead, never false.",
+            "True if this catalog has an entry for the course. False: the catalog " +
+            "was read and has no entry — but the catalog lags new courses, so " +
+            "check in_schedule: when present, Banner offers the course anyway. " +
+            "A catalog that could not be read returns an ERROR instead, never false.",
+        },
+        in_schedule: {
+          type: "object",
+          description:
+            "When found is false but Banner's schedule offers the course: " +
+            "term, title, credit_hours, cross_list, tags (gen-ed and other " +
+            "section tags), sections. Absent when no held term offers it.",
         },
         title: { type: ["string", "null"] },
         credits: { type: ["string", "null"] },
@@ -814,13 +823,27 @@ export const getCourse: McpToolDefinition = {
           _source: "Clemson University Online Catalog (gc_advisor)",
         });
       }
+      // The catalog lags Banner: a course it lacks may be on the schedule
+      // (logic review 2026-12-02).
+      const scheduled = scheduleCourseFacts(code);
       return okJson({
         code,
         found: false,
         title: null,
         credits: null,
         description: null,
-        _source: "Clemson University Online Catalog (gc_advisor)",
+        ...(scheduled
+          ? {
+              in_schedule: scheduled,
+              _note:
+                `Not in the catalog database, but Banner offers ${code} ` +
+                `(${scheduled.term}): its title, credit hours and tags are in ` +
+                "in_schedule. Its description and prerequisites are unknown here.",
+            }
+          : {}),
+        _source: scheduled
+          ? "Clemson University Online Catalog (gc_advisor) + Banner schedule"
+          : "Clemson University Online Catalog (gc_advisor)",
       });
     } catch (e) {
       return err(

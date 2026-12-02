@@ -311,3 +311,35 @@ test("find-course-in-program reports what the rules admit, not an authoritative 
   );
   assert.doesNotMatch(b._note, /authoritative/);
 });
+
+// Logic review: 116 Spring 2027 courses Banner offers are missing from the
+// catalog database, so get-course and get-course-details said "no such
+// course". The schedule snapshot knows their title, credits and tags.
+test("get-course falls back to what Banner's schedule says of a course the catalog lacks", async () => {
+  const { getCourse } = await import("../src/mcp-tools/catalog.ts");
+  const r = (await getCourse.handler({ course: "HIST 3210" })) as CallToolResult;
+  const b = JSON.parse(text(r));
+  assert.equal(b.found, false);
+  assert.equal(b.in_schedule.term, "202701");
+  assert.deepEqual(b.in_schedule.tags, ["GLCH"]);
+  assert.equal(b.in_schedule.credit_hours, 3);
+});
+
+test("get-course-details answers a scheduled course the catalog lacks instead of erroring", async () => {
+  const { getCourseDetails } = await import("../src/mcp-tools/core-search.ts");
+  const r = (await getCourseDetails.handler({
+    course_code: "HIST 3210",
+  })) as CallToolResult;
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.equal(b.in_catalog, false);
+  assert.equal(b.in_schedule.title, "HIST3210");
+});
+
+test("a course in neither the catalog nor any schedule is still an error", async () => {
+  const { getCourseDetails } = await import("../src/mcp-tools/core-search.ts");
+  const r = (await getCourseDetails.handler({
+    course_code: "ZZZ 1234",
+  })) as CallToolResult;
+  assert.equal(r.isError, true);
+});
