@@ -7,6 +7,7 @@ import type Database from "better-sqlite3";
 import { courseTags } from "./clemson-schedule-db.js";
 import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
 import { catalogRulesAsDw, getGcRequirementFacts } from "./gc-curriculum.js";
+import { sharePolicy, type Layer } from "./double-counting.js";
 import { GEN_ED_AREAS, genEdAreaOf } from "./gen-ed-areas.js";
 import {
   matchCourse,
@@ -77,31 +78,45 @@ const describeOpen = (rule: DwRule) =>
 
 /**
  * Other requirements of the program `course` can also count for while it
- * counts for `target` (Chip, 2026-12-02). Degree Works places a class once
- * unless a rule is NONEXCLUSIVE, so the pair needs one shared rule. Open rules
- * (they admit every course), the target itself and rules of the same
- * Choose-from-N group or Subset (alternatives, not a second count) are left
- * out.
+ * counts for `target` (Chip, 2026-12-02): double counting goes by layer —
+ * one requirement per gen-ed / major / concentration / minor, across layers
+ * as the catalog year's Double-Counting of Coursework Policy allows
+ * (src/double-counting.ts), never more than two in all. A DontShare rule
+ * never shares; open rules (they admit every course), the target itself and
+ * rules of the same Choose-from-N group or Subset (alternatives, not a second
+ * count) are left out. Where that year's catalog leaves the pairing to the
+ * department, the label says so.
  */
 export function alsoCountsFor(
   rules: DwRule[],
   target: DwRule[],
   course: string,
   facts: CourseFacts,
+  catalogYear: string,
 ): string[] {
   const ids = new Set(target.map((r) => r.id));
   const groups = new Set(
     target.flatMap((r) => [r.group?.id, r.parent?.id]).filter(Boolean),
   );
-  const targetShared = target.some((r) => r.shared);
+  if (target.some((r) => r.dontShare)) return [];
+  const targetLayers = new Set(target.map((r) => r.layer ?? "major"));
   const out: string[] = [];
   for (const r of rules) {
-    if (ids.has(r.id) || isOpenRule(r)) continue;
+    if (ids.has(r.id) || isOpenRule(r) || r.dontShare) continue;
     if (groups.has(r.group?.id) || groups.has(r.parent?.id)) continue;
-    if (!targetShared && !r.shared) continue;
+    const shares = [...targetLayers].map((l) =>
+      sharePolicy(l, r.layer ?? "major", catalogYear),
+    );
+    if (shares.includes("no")) continue;
     // Options of one Subset or group are one requirement: name it once.
-    if (matchCourse(r, course, facts)?.verdict === "yes")
-      out.push(r.parent?.label ?? r.group?.label ?? r.label);
+    if (matchCourse(r, course, facts)?.verdict === "yes") {
+      const name = r.parent?.label ?? r.group?.label ?? r.label;
+      out.push(
+        shares.includes("department")
+          ? `${name} (if the department allows)`
+          : name,
+      );
+    }
   }
   return [...new Set(out)];
 }
@@ -118,7 +133,9 @@ export type RegistrarLookup =
         label: string;
         need: number | null;
         unit: "classes" | "credits" | null;
+        /** May share its course with another layer (false = DontShare). */
         shared: boolean;
+        layer: Layer;
         /** Where the rule came from: Degree Works' export, or the area's
          *  Banner tag when no export is held. */
         rules_from: "degree works" | "banner tags";
@@ -227,7 +244,7 @@ export function registrarRequirementCourses(
     }
     if (best?.verdict === "yes") {
       yes.push(course);
-      const also = alsoCountsFor(rules, matched, course, facts);
+      const also = alsoCountsFor(rules, matched, course, facts, year);
       if (also.length) also_.set(course, also);
     }
     // A course whose tags are known and lack the attribute could count only
@@ -249,7 +266,8 @@ export function registrarRequirementCourses(
       label: head,
       need: matched.length === 1 ? first.need : null,
       unit: matched.length === 1 ? first.unit : null,
-      shared: matched.some((r) => r.shared),
+      shared: !matched.some((r) => r.dontShare),
+      layer: matched[0].layer ?? "major",
       rules_from: fromTags ? "banner tags" : "degree works",
       maybe_count: maybe.length,
       maybe_examples: maybe.slice(0, 5),

@@ -464,8 +464,14 @@ that is absence of an import, never a degree without requirements.
 
 What each course **can count for** in a program, checked against the
 registrar's own Degree Works rules (read from What-If exports): every
-requirement it can count for, with need and unit, and whether it may also
-count elsewhere. `yes` means the rule admits it; `maybe` means the data cannot
+requirement it can count for, with need and unit, and its layer (gen-ed,
+major, concentration, minor, REACH Act). Double counting goes by layer
+(Chip, 2026-12-02; the catalog's Double-Counting of Coursework Policy for the
+student's catalog year, `src/double-counting.ts`): a course fills at most one
+requirement per layer and at most two in all, gen-ed shares with a major or
+minor, major + minor is the department's call before 2026-27, and a Degree
+Works DontShare rule shares with nothing (`shared: false`). Each answer
+carries `double_counting`, the rule for its year. `yes` means the rule admits it; `maybe` means the data cannot
 decide (a gen-ed tag no source shows — a program substitution could still
 allow it); `no` only when the rule excludes the course by name. Gen-ed tags
 come from the student's audit when passed, else Banner's section attributes
@@ -566,7 +572,9 @@ of Clemson courses with prerequisites fall in that class. Besides the catalog's
 slots it fills any Degree Works requirement by name or id. Answers list whole
 courses, ranked — prerequisites met first, then courses that unlock more of the
 program's later planned courses (`unlocks`; Chip: what matters most for
-graduating on time), then open seats, with counting twice only a tie-breaker —
+graduating on time), then open seats, with counting twice (`also_counts_for`:
+another layer's requirement the course also fills, per the double-counting
+policy) only a tie-breaker —
 a page at a time (`limit`, `offset`) with
 a by-subject breakdown of the rest; a busy course shows its most open sections;
 a requirement that admits any course answers in one line until `subjects`

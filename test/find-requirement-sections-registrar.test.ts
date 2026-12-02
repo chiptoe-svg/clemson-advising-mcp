@@ -219,9 +219,24 @@ test("the major rule shows the shared gen-ed it also counts for", async () => {
   ]);
 });
 
-test("two non-shared rules are not 'counts twice' (Degree Works places once)", async () => {
+// Chip (2026-12-02): double counting goes by layer, not by Degree Works'
+// shareable marks. A gen-ed course may also meet a major requirement (the
+// catalog's Double-Counting of Coursework Policy), so AS 1090 — Oral
+// Communication's AS Cluster and the Marketing Elective — counts for both.
+test("a gen-ed and a major requirement share a course whatever Degree Works marks", async () => {
   const b = await ok("-AS Cluster");
-  assert.equal("also_counts_for" in entry(b, "AS 1090"), false);
+  assert.deepEqual(entry(b, "AS 1090").also_counts_for, [
+    "Marketing Elective (3 Cr)",
+  ]);
+});
+
+test("two requirements in the same layer never count one course twice", async () => {
+  // The Literature and Global Challenges rules are both gen-ed: a course
+  // tagged for both would still fill only one.
+  const b = await ok("Marketing Elective");
+  for (const c of b.courses)
+    for (const label of c.also_counts_for ?? [])
+      assert.doesNotMatch(label, /Required Electives|MAJOR REQUIREMENT/);
 });
 
 test("a catalog slot answer carries no also_counts_for", async () => {

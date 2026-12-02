@@ -316,6 +316,18 @@ export function catalogRulesAsDw(
             );
           }
         }
+      // Layers for double counting: a gen-ed slot or rule by its name, the
+      // REACH Act, else the major.
+      for (const r of out)
+        r.layer ??=
+          genEdAreaOf(r.label) ||
+          /general education|oral communication|natural science|english composition/i.test(
+            r.label,
+          )
+            ? "gen-ed"
+            : /reach act/i.test(r.label)
+              ? "reach"
+              : "major";
       // One rule per label: a slot or course the plan repeats is one rule.
       return [...new Map(out.map((r) => [r.id, r])).values()];
     });

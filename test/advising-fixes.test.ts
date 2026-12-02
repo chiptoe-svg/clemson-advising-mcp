@@ -507,3 +507,17 @@ test("find-requirement-sections names the tags its sections carry", async () => 
   const b = JSON.parse(text(r));
   assert.equal(b.attribute_names.LIT, "LIT name");
 });
+
+// Chip (2026-12-02): double counting by layer. Each answer names its layer,
+// and the rule for the catalog year travels with the answer.
+test("check-course-requirements names each requirement's layer and the year's double-counting rule", async () => {
+  const b = await ccr({ courses: ["AS 1090"], program: GC, catalog_year: "2025-2026" });
+  const c = b.courses[0];
+  const oral = c.counts_for.find((x: any) => x.id === "24-1");
+  const mkt = c.counts_for.find((x: any) => x.id === "40");
+  assert.equal(oral.layer, "gen-ed");
+  assert.equal(mkt.layer, "major");
+  assert.equal(oral.shared, true);
+  assert.match(b.double_counting, /at most two requirements/);
+  assert.match(b.double_counting, /2025-2026/);
+});

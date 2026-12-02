@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { STATE_DIR } from "./config-mcp.js";
+import { layerOf, type Layer } from "./double-counting.js";
 
 export interface DwOption {
   /** "@" = any subject. */
@@ -56,6 +57,12 @@ export interface DwRule {
   branch: "if" | "else" | null;
   /** MINGRADE on the rule ("2.0" = C), or null. */
   minGrade?: string | null;
+  /** Which part of the degree the rule belongs to, for double counting
+   *  (src/double-counting.ts). Absent = major. */
+  layer?: Layer;
+  /** DontShare (EXCLUSIVE) on the rule or an enclosing one: the course it
+   *  takes counts nowhere else. */
+  dontShare?: boolean;
 }
 
 type Obj = Record<string, unknown>;
@@ -150,6 +157,11 @@ const minGradeOf = (r: Obj): string | null => {
   return q ? text(q.minGrade) || null : null;
 };
 
+const dontShareFlag = (r: Obj) =>
+  [...list(r.qualifierArray), ...list(obj(r.requirement).qualifierArray)].some(
+    (q) => text(q.name) === "EXCLUSIVE",
+  );
+
 const sharedFlag = (r: Obj) =>
   list(obj(r.requirement).qualifierArray).some(
     (q) => text(q.name) === "NONEXCLUSIVE",
@@ -159,7 +171,11 @@ function collect(dwRules: Obj[]): DwRule[] {
   const out: { rule: DwRule; tag: string }[] = [];
   const walk = (
     nodes: Obj[],
-    ctx: Pick<DwRule, "group" | "parent" | "shared" | "branch">,
+    ctx: Pick<DwRule, "group" | "parent" | "shared" | "branch"> & {
+      labels: string[];
+      block: string;
+      dontShare: boolean;
+    },
   ) => {
     for (const r of nodes) {
       const type = text(r.ruleType);
@@ -170,9 +186,14 @@ function collect(dwRules: Obj[]): DwRule[] {
       const own = text(r.ifElsePart);
       const branch: DwRule["branch"] =
         own === "IfPart" ? "if" : own === "ElsePart" ? "else" : ctx.branch;
+      const inner = {
+        labels: [...ctx.labels, label],
+        dontShare: ctx.dontShare || dontShareFlag(r),
+      };
       if (type === "Group")
         walk(list(r.ruleArray), {
           ...ctx,
+          ...inner,
           branch,
           shared: ctx.shared || sharedFlag(r),
           group: {
@@ -185,6 +206,7 @@ function collect(dwRules: Obj[]): DwRule[] {
       else if (type === "Subset")
         walk(list(r.ruleArray), {
           ...ctx,
+          ...inner,
           branch,
           shared: ctx.shared || sharedFlag(r),
           parent: { id, label },
@@ -212,18 +234,25 @@ function collect(dwRules: Obj[]): DwRule[] {
             parent: ctx.parent,
             branch,
             minGrade: minGradeOf(r),
+            layer: layerOf(inner.labels, ctx.block),
+            dontShare: inner.dontShare,
           },
         });
       }
     }
   };
-  for (const b of dwRules)
+  for (const b of dwRules) {
+    const type = text(b.requirementType);
     walk(list(b.ruleArray), {
       group: null,
       parent: null,
       shared: false,
       branch: null,
+      labels: [text(b.title)],
+      block: text(b.requirementValue) === "REACHACT" ? "REACHACT" : type,
+      dontShare: false,
     });
+  }
   // Two rules printed alike (GC: the LIT and NONL Arts and Humanities rules
   // in some years) are told apart by Degree Works' label tag; where the tag
   // repeats too (REACH Act's if-branches), by tag and id.

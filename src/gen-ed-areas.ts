@@ -51,5 +51,6 @@ export function areaRule(area: string, label: string): DwRule {
     parent: null,
     branch: null,
     minGrade: null,
+    layer: "gen-ed",
   };
 }
