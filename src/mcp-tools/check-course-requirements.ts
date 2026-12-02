@@ -1,0 +1,236 @@
+// What a course CAN count for in a program (Cob_advisor request, approved by
+// Chip 2026-12-02; design docs/superpowers/specs/2026-12-02-check-course-
+// requirements-design.md). Rules are Degree Works' own (What-If exports);
+// gen-ed tags come from the caller's audit, else Banner's sections, else the
+// newest catalog's gen-ed lists. Each answer carries a catalog link the chat
+// shows as one word (Chip: "just a word with hyperlink").
+import { readFileSync } from "node:fs";
+
+import { courseTags } from "../clemson-schedule-db.js";
+import { dwProgramsHeld, loadDwRules } from "../dw-rules.js";
+import { getGcRequirementFacts } from "../gc-curriculum.js";
+import { matchCourse, type CourseFacts } from "../requirement-match.js";
+import { assertMcpOperation } from "./permissions.js";
+import { registerTools } from "./server.js";
+import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
+
+const MAX_COURSES = 20;
+
+let genEdPages: Record<string, string> | null = null;
+/** The newest catalog year's General Education page. */
+function genEdPage(): string | null {
+  if (!genEdPages) {
+    try {
+      genEdPages = (
+        JSON.parse(
+          readFileSync(
+            new URL("../../data/catalog-gen-ed-pages.json", import.meta.url),
+            "utf8",
+          ),
+        ) as { pages: Record<string, string> }
+      ).pages;
+    } catch {
+      genEdPages = {};
+    }
+  }
+  const newest = Object.keys(genEdPages).sort().pop();
+  return newest ? genEdPages[newest] : null;
+}
+
+function courseCode(raw: string): string | null {
+  const m = /^\s*([A-Za-z]{2,4})\s*(\d{4}[A-Za-z]?)\s*$/.exec(raw);
+  return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null;
+}
+
+/** A held program by exact name, else the one held program whose name
+ *  starts with what was given ("graphic communications"). */
+function resolveHeldProgram(
+  given: string,
+): { program: string } | { error: string } {
+  const held = [...new Set(dwProgramsHeld().map((h) => h.program))];
+  const want = given.trim().toLowerCase();
+  const exact = held.find((p) => p.toLowerCase() === want);
+  if (exact) return { program: exact };
+  const prefix = held.filter((p) => p.toLowerCase().startsWith(want));
+  if (prefix.length === 1) return { program: prefix[0] };
+  return {
+    error:
+      `No Degree Works rules held for "${given}"` +
+      (prefix.length > 1 ? ` (ambiguous: ${prefix.join(", ")})` : "") +
+      `. Held: ${held.join("; ") || "none"}.`,
+  };
+}
+
+export const checkCourseRequirements: McpToolDefinition = {
+  operation: "clemson.check_course_requirements",
+  category: "core",
+  tool: {
+    name: "check-course-requirements",
+    description:
+      "What each course CAN count for in a program, checked against the " +
+      "registrar's own Degree Works rules (not the catalog plan): every " +
+      "requirement it can count for, with need + unit (1 class vs 3 credits " +
+      "are not the same) and whether it may also count elsewhere (shared). " +
+      "verdict yes = it can count; maybe = the data cannot decide (the reason " +
+      "says why — e.g. a gen-ed tag no source shows; a program substitution " +
+      "could still allow it); no = the rule excludes it by name. Say 'can " +
+      "count for': Degree Works places a class once per audit, and the " +
+      "student's own audit is the final word. Cite each answer with its " +
+      "sources.catalog link as one short word, e.g. [catalog](url) — never a " +
+      "long printed URL. Up to 20 courses per call. Read-only, no login.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        courses: {
+          type: "array",
+          items: { type: "string" },
+          description: 'Course codes, e.g. ["ENGL 2120", "GC 4400"] (1-20).',
+        },
+        program: {
+          type: "string",
+          description:
+            'Program name as the catalog lists it, e.g. "Graphic Communications, BS".',
+        },
+        catalog_year: {
+          type: "string",
+          description:
+            'e.g. "2025-2026". Default: the newest year held for the program.',
+        },
+        term: {
+          type: "string",
+          description:
+            "Term code the course would be taken (e.g. 202701): gen-ed tags " +
+            "are read from that term's sections when held. Optional.",
+        },
+        attributes: {
+          type: "object",
+          additionalProperties: { type: "array", items: { type: "string" } },
+          description:
+            "Optional: a course's Degree Works attribute tags from the " +
+            'student\'s audit, e.g. {"ENGL 2120": ["LIT", "CCA"]}. These win.',
+        },
+      },
+      required: ["courses", "program"],
+      additionalProperties: false,
+    },
+  },
+  async handler(args) {
+    try {
+      assertMcpOperation("clemson.check_course_requirements");
+    } catch (e) {
+      return permissionErr(e);
+    }
+    const rawCourses = Array.isArray(args.courses) ? args.courses : [];
+    if (rawCourses.length === 0)
+      return err('courses is required, e.g. ["ENGL 2120"]');
+    if (rawCourses.length > MAX_COURSES)
+      return err(`at most ${MAX_COURSES} courses per call`);
+    const codes: string[] = [];
+    const bad: string[] = [];
+    for (const c of rawCourses) {
+      const code = typeof c === "string" ? courseCode(c) : null;
+      if (code) codes.push(code);
+      else bad.push(String(c));
+    }
+    if (bad.length)
+      return err(
+        `not course codes: ${bad.join(", ")} (expected e.g. "GC 4400")`,
+      );
+    if (typeof args.program !== "string" || !args.program.trim())
+      return err('program is required, e.g. "Graphic Communications, BS"');
+    const resolved = resolveHeldProgram(args.program);
+    if ("error" in resolved) return err(resolved.error);
+    const program = resolved.program;
+    const years = dwProgramsHeld()
+      .filter((h) => h.program === program)
+      .map((h) => h.year)
+      .sort();
+    const year =
+      typeof args.catalog_year === "string" && args.catalog_year.trim()
+        ? args.catalog_year.trim()
+        : years[years.length - 1];
+    const rules = loadDwRules(program, year);
+    if (!rules)
+      return err(
+        `No Degree Works rules held for ${program} ${year}; held years: ` +
+          `${years.join(", ")}. This says nothing about what the degree ` +
+          "requires that year.",
+      );
+
+    const callerTags: Record<string, string[]> = {};
+    if (args.attributes && typeof args.attributes === "object")
+      for (const [k, v] of Object.entries(args.attributes as object)) {
+        const code = courseCode(k);
+        if (code && Array.isArray(v))
+          callerTags[code] = v.filter(
+            (x): x is string => typeof x === "string",
+          );
+      }
+    const term = typeof args.term === "string" ? args.term.trim() : undefined;
+    const banner = courseTags(codes, term);
+    const facts = getGcRequirementFacts(year, program, codes);
+    const genEd = genEdPage();
+
+    const courses = codes.map((code) => {
+      const fromCaller = callerTags[code];
+      const fromBanner = banner.get(code);
+      const f: CourseFacts = fromCaller
+        ? {
+            tags: fromCaller,
+            tagSource: "caller",
+            genEdLists: facts.genEdLists,
+          }
+        : fromBanner
+          ? {
+              tags: fromBanner.tags,
+              tagSource: "banner",
+              genEdLists: facts.genEdLists,
+            }
+          : { tags: null, tagSource: null, genEdLists: facts.genEdLists };
+      const countsFor = rules.flatMap((r) => {
+        const v = matchCourse(r, code, f);
+        if (!v) return [];
+        const opt = v.option === undefined ? undefined : r.options[v.option];
+        const catalog = opt?.attributes.length ? genEd : facts.programUrl;
+        return [
+          {
+            id: r.id,
+            label: r.label,
+            verdict: v.verdict,
+            reason: v.reason,
+            need: r.need,
+            unit: r.unit,
+            shared: r.shared,
+            ...(r.group
+              ? {
+                  choose: `one of ${r.group.needed} needed in "${r.group.label}"`,
+                }
+              : {}),
+            sources: catalog ? { catalog } : {},
+          },
+        ];
+      });
+      return {
+        course: code,
+        tags_from: fromCaller
+          ? "caller"
+          : fromBanner
+            ? `banner ${fromBanner.term}`
+            : "catalog list",
+        ...(facts.courseUrls[code] ? { catalog: facts.courseUrls[code] } : {}),
+        counts_for: countsFor,
+      };
+    });
+    return okJson({
+      program,
+      catalog_year: year,
+      courses,
+      _note:
+        "can count for = Degree Works' rule admits the course; the student's " +
+        "audit places it. An empty counts_for means no requirement of this " +
+        "program admits it.",
+    });
+  },
+};
+
+registerTools([checkCourseRequirements]);

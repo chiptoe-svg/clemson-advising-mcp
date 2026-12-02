@@ -1,0 +1,14 @@
+{
+  "_comment": "Clemson catalog General Education page per catalog year (public URLs), found 2026-12-02 from each catalog index. Cited as the source of gen-ed answers.",
+  "pages": {
+    "2026-2027": "https://catalog.clemson.edu/preview_program.php?catoid=49&poid=16610",
+    "2025-2026": "https://catalog.clemson.edu/preview_program.php?catoid=46&poid=14802",
+    "2024-2025": "https://catalog.clemson.edu/preview_program.php?catoid=43&poid=11735",
+    "2023-2024": "https://catalog.clemson.edu/preview_program.php?catoid=39&poid=9922",
+    "2022-2023": "https://catalog.clemson.edu/preview_program.php?catoid=35&poid=8869",
+    "2021-2022": "https://catalog.clemson.edu/content.php?catoid=33&navoid=1051",
+    "2020-2021": "https://catalog.clemson.edu/content.php?catoid=28&navoid=902",
+    "2019-2020": "https://catalog.clemson.edu/content.php?catoid=21&navoid=843",
+    "2018-2019": "https://catalog.clemson.edu/content.php?catoid=18&navoid=548"
+  }
+}

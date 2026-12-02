@@ -165,6 +165,15 @@ actions:
     approval: none
     constraints:
       - public_data_only
+  # What a course can count for, against Degree Works' own rules and
+  # Banner's section tags (2026-12-02). Rules and catalog data only.
+  - id: clemson.check_course_requirements
+    surface: external_read
+    risk: low
+    reversibility: read_only
+    approval: none
+    constraints:
+      - public_data_only
   # Program graph (2026-10-06): catalog plan + Degree Works requirements +
   # reviewed prerequisite expressions + offering history. Rules only.
   - id: clemson.program_graph

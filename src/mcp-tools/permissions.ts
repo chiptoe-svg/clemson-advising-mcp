@@ -208,6 +208,11 @@ export const MCP_ALLOWED_OPERATIONS: Record<string, McpOperationSpec> = {
     backend: "external-http",
     policyActionId: "clemson.registrar_requirements",
   },
+  // What a course can count for, against Degree Works' own rules (2026-12-02).
+  "clemson.check_course_requirements": {
+    backend: "external-http",
+    policyActionId: "clemson.check_course_requirements",
+  },
   // One major x catalog year as a graph: requirements, reviewed prerequisite
   // rules, chain bounds, seasons, optional per-course status (2026-10-06).
   "clemson.program_graph": {
@@ -384,6 +389,7 @@ const CLEMSON_CATALOG_OPS = [
   "clemson.gc_program_requirements",
   "clemson.list_courses",
   "clemson.registrar_requirements",
+  "clemson.check_course_requirements",
   "clemson.program_graph",
   "clemson.plan_whatif",
 ];
@@ -420,6 +426,7 @@ export const SCOPE_OPERATIONS: Record<string, string[]> = {
     "clemson.gc_program_requirements",
     "clemson.list_courses",
     "clemson.registrar_requirements",
+    "clemson.check_course_requirements",
     "clemson.program_graph",
     "clemson.plan_whatif",
     "clemson.schedule_freshness",

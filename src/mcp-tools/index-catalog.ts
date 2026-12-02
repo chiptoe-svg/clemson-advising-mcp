@@ -3,6 +3,7 @@
 // Tool barrel for the catalog server (src/mcp-catalog.ts): importing this
 // registers every catalog tool.
 import "./catalog.js";
+import "./check-course-requirements.js";
 import "./clemson-advising.js";
 import "./program-graph.js";
 import "./what-if-plan.js";

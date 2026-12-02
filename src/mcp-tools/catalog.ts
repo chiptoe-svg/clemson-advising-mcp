@@ -13,6 +13,7 @@ import {
 } from "../gc-curriculum.js";
 import { CATALOG_DB } from "../config-mcp.js";
 import { repeatRule } from "../repeat-rule.js";
+import { loadDwRules } from "../dw-rules.js";
 import {
   getCourseEntry,
   listProgramOptions,
@@ -960,11 +961,15 @@ export const registrarRequirements: McpToolDefinition = {
         requirements: unknown[];
       };
       const empty = res.requirements.length === 0;
+      // Degree Works' own rules, exact (What-If exports, 2026-12-02): both
+      // ends of every range, each option's conditions, the shared flag.
+      const dwRules = loadDwRules(program, year);
       return okJson({
         program,
         catalog_year: year,
         audit_date: res.audit_date,
         requirements: res.requirements,
+        ...(dwRules ? { dw_rules: dwRules } : {}),
         // The three-state discipline: an empty list here is ABSENCE OF AN
         // IMPORT, never a degree without requirements. Say which, always.
         ...(empty

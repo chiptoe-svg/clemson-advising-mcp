@@ -454,6 +454,19 @@ alternatives — whole alternate routes where satisfying **one** is enough. Use
 counts. A program with no audit imported returns an empty list **and says so**:
 that is absence of an import, never a degree without requirements.
 
+#### `check-course-requirements`
+
+What each course **can count for** in a program, checked against the
+registrar's own Degree Works rules (read from What-If exports): every
+requirement it can count for, with need and unit, and whether it may also
+count elsewhere. `yes` means the rule admits it; `maybe` means the data cannot
+decide (a gen-ed tag no source shows — a program substitution could still
+allow it); `no` only when the rule excludes the course by name. Gen-ed tags
+come from the student's audit when passed, else Banner's section attributes
+for the term, else the newest catalog's gen-ed lists. Each answer carries its
+catalog page, cited as a one-word link. The student's own audit is the final
+word.
+
 #### `get-program-graph`
 
 One major and catalog year as a **graph**, in one call: every requirement

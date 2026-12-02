@@ -597,3 +597,35 @@ export function genEdListsForAttributes(db: Db): Record<string, string[]> {
     GLCH: top("Global Challenges"),
   };
 }
+
+/** Each course's catalog page, for citing it (2026-12-02). */
+export function courseSourceUrls(
+  db: Db,
+  codes: readonly string[],
+): Record<string, string> {
+  if (codes.length === 0) return {};
+  const rows = db
+    .prepare(
+      `SELECT code, source_url FROM course WHERE code IN (${codes.map(() => "?").join(",")})`,
+    )
+    .all(...codes) as { code: string; source_url: string | null }[];
+  return Object.fromEntries(
+    rows.filter((r) => r.source_url).map((r) => [r.code, r.source_url!]),
+  );
+}
+
+/** A program's catalog page for one catalog year, or null. */
+export function programSourceUrl(
+  db: Db,
+  year: string,
+  name: string,
+): string | null {
+  const row = db
+    .prepare(
+      `SELECT p.source_url FROM program p JOIN catalog_year y ON y.id = p.catalog_year_id
+        WHERE y.label = ? AND lower(p.name) = lower(?) AND p.source_url IS NOT NULL
+        LIMIT 1`,
+    )
+    .get(year, name) as { source_url: string } | undefined;
+  return row?.source_url ?? null;
+}

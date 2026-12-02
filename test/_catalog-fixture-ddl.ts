@@ -65,6 +65,13 @@ export const CATALOG_FIXTURE_DDL: Record<string, string> = {
       credits INTEGER, footnote_refs TEXT, ordering INTEGER
     );`,
 
+  registrar_requirement: `
+    CREATE TABLE registrar_requirement (
+      id INTEGER PRIMARY KEY, program_id INTEGER NOT NULL REFERENCES program(id),
+      ordering INTEGER NOT NULL DEFAULT 0, display_name TEXT, need INTEGER,
+      unit TEXT, rule TEXT NOT NULL, audit_date TEXT
+    );`,
+
   gen_ed_category: `
     CREATE TABLE gen_ed_category (
       id INTEGER PRIMARY KEY, catalog_year_id INTEGER NOT NULL REFERENCES catalog_year(id),

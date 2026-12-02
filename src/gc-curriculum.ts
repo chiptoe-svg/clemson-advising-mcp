@@ -12,9 +12,12 @@ import {
   getProgramPlan as getProgramPlanRow,
   getRequirementRules as getRequirementRulesRows,
   getRegistrarRequirements as getRegistrarRequirementsRows,
+  courseSourceUrls,
+  genEdListsForAttributes,
   knownPrograms,
   listCatalogYears,
   openCatalog,
+  programSourceUrl,
 } from "./catalog-read.js";
 
 /**
@@ -119,5 +122,32 @@ export async function getGcRegistrarRequirements(
     return withCatalog((db) => getRegistrarRequirementsRows(db, year, name));
   } catch (e) {
     return asCatalogError(e, year);
+  }
+}
+
+/**
+ * What check-course-requirements needs from the catalog (2026-12-02): the
+ * newest year's gen-ed lists by attribute code (the fallback when no tags are
+ * held), each course's catalog page and the program's page for citing. A
+ * catalog that can't be read gives empty facts: answers then rest on Degree
+ * Works' rules and Banner's tags alone, never on an error.
+ */
+export function getGcRequirementFacts(
+  year: string,
+  program: string,
+  codes: readonly string[],
+): {
+  genEdLists: Record<string, string[]>;
+  courseUrls: Record<string, string>;
+  programUrl: string | null;
+} {
+  try {
+    return withCatalog((db) => ({
+      genEdLists: genEdListsForAttributes(db),
+      courseUrls: courseSourceUrls(db, codes),
+      programUrl: programSourceUrl(db, year, program),
+    }));
+  } catch {
+    return { genEdLists: {}, courseUrls: {}, programUrl: null };
   }
 }
