@@ -19,6 +19,7 @@ const TERM = "202701";
 const PROGRAM = "Graphic Communications, BS";
 export const SLOT = "Big Slot";
 const COURSES = ["ENGL 2120", "SPAN 3040", "GC 4070"];
+const MANY = Array.from({ length: 14 }, (_, i) => `HIST ${1001 + i}`);
 {
   const db = new Database(process.env.CATALOG_DB);
   db.exec(
@@ -35,7 +36,8 @@ const COURSES = ["ENGL 2120", "SPAN 3040", "GC 4070"];
     INSERT INTO program (id, catalog_year_id, poid, name, kind)
       VALUES (1, 1, 501, '${PROGRAM}', 'major');
     INSERT INTO requirement_rule (program_id, slot_type, rule) VALUES
-      (1, '${SLOT}', '${JSON.stringify({ slot_type: SLOT, total_credits: 3, explicit_courses: COURSES, raw_text: "t" })}');
+      (1, '${SLOT}', '${JSON.stringify({ slot_type: SLOT, total_credits: 3, explicit_courses: COURSES, raw_text: "t" })}'),
+      (1, 'Many Slot', '${JSON.stringify({ slot_type: "Many Slot", total_credits: 3, explicit_courses: MANY, raw_text: "t" })}');
   `);
   db.close();
 }
@@ -88,6 +90,9 @@ const sections = [
   ),
   sec("20001", "SPAN3040", "TR", 3),
   sec("30001", "GC4070", "TR", 0),
+  ...MANY.map((c, i) =>
+    sec(`4${String(i).padStart(4, "0")}`, c.replace(" ", ""), "TR", i),
+  ),
 ];
 writeScheduleDb({
   term: TERM,
@@ -145,4 +150,33 @@ test("a busy course none of whose sections fit is not listed", async () => {
   const b = await ask({ exclude_days: ["M"] });
   assert.equal(entry(b, "ENGL 2120"), undefined);
   assert.ok(entry(b, "SPAN 3040"));
+});
+
+// --- Task 2: rank, page, facet ---------------------------------------------
+test("a large answer lists the top 12 courses, says how many more, and breaks them down", async () => {
+  const b = await ask({ requirement: "Many Slot" });
+  assert.equal(b.courses.length, 12);
+  assert.equal(b.more, 2);
+  assert.deepEqual(b.by_subject, { HIST: 14 });
+  // Most open seats first among equals; sections only for the listed page.
+  assert.equal(b.courses[0].course, "HIST 1014");
+  assert.equal(new Set(b.sections.map((x: any) => x.subjectCourse)).size, 12);
+  assert.equal(b.limit, 12);
+  assert.equal(b.offset, 0);
+});
+
+test("offset pages on; past the end is an empty page, not an error", async () => {
+  const next = await ask({ requirement: "Many Slot", offset: 12 });
+  assert.equal(next.courses.length, 2);
+  assert.equal(next.more, 0);
+  assert.equal("by_subject" in next, false);
+  const past = await ask({ requirement: "Many Slot", offset: 99 });
+  assert.deepEqual(past.courses, []);
+  assert.equal(past.more, 0);
+});
+
+test("limit is clamped to 30", async () => {
+  const b = await ask({ requirement: "Many Slot", limit: 40 });
+  assert.equal(b.limit, 30);
+  assert.equal(b.courses.length, 14);
 });

@@ -893,13 +893,9 @@ test("a course offering more sections than NARROW_THRESHOLD is summarised with i
   // course without saying so) it is listed with its 5 most open sections and
   // a summary entry, instead of being omitted with a note.
   assert.equal(out.sections.length, 5);
-  assert.deepEqual(out.courses, [
-    {
-      course: "GC 3050",
-      sections_total: 16,
-      open_sections: out.courses[0].open_sections,
-    },
-  ]);
+  assert.equal(out.courses.length, 1);
+  assert.equal(out.courses[0].course, "GC 3050");
+  assert.equal(out.courses[0].sections_total, 16);
   assert.match(out.note, /GC 3050 \(16 sections\)/);
 });
 
