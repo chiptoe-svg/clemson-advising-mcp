@@ -133,7 +133,7 @@ const sec = (crn: string, course: string, codes: string[]) => ({
   open: true,
   meetings: [],
   instructors: [],
-  attributes: codes.map((code) => ({ code, description: null })),
+  attributes: codes.map((code) => ({ code, description: `${code} name` })),
 });
 writeScheduleDb({
   term: "202701",
@@ -496,4 +496,14 @@ test("a plan course its footnote limits to one major says so", async () => {
     ),
     JSON.stringify(labels),
   );
+});
+
+test("find-requirement-sections names the tags its sections carry", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature) Requirement",
+    program: GC,
+    catalog_year: "2022-2023",
+  });
+  const b = JSON.parse(text(r));
+  assert.equal(b.attribute_names.LIT, "LIT name");
 });

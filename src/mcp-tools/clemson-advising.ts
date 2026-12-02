@@ -79,6 +79,18 @@ function registrarSource(
     : `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${fetchedAt}`;
 }
 
+/** The meanings of the tags the shown sections carry, or nothing. */
+function shownTagNames(
+  shown: { attributes?: string[] }[],
+  names: Record<string, string>,
+): { attribute_names?: Record<string, string> } {
+  const codes = new Set(shown.flatMap((x) => x.attributes ?? []));
+  const out = Object.fromEntries(
+    Object.entries(names).filter(([c]) => codes.has(c)),
+  );
+  return Object.keys(out).length ? { attribute_names: out } : {};
+}
+
 function normCode(code: string): string {
   return code.replace(/\s+/g, "").toUpperCase();
 }
@@ -693,6 +705,7 @@ export function makeFindRequirementSections(
               )
             : rule.explicit_courses;
         const merged: EngineSection[] = [];
+        const tagNames: Record<string, string> = {};
         const unparseableCourses: string[] = [];
         // One entry per course with at least one fitting section (Chip,
         // 2026-12-02: never drop a course without saying so). A course with
@@ -726,6 +739,7 @@ export function makeFindRequirementSections(
             max: 500,
           });
           if ("error" in engineResult) return err(engineResult.error);
+          Object.assign(tagNames, engineResult.attribute_names ?? {});
           const fitting = [...engineResult.sections].sort(
             (a, b) => b.seatsAvailable - a.seatsAvailable,
           );
@@ -885,6 +899,11 @@ export function makeFindRequirementSections(
           limit,
           ...(more > 0 ? { by_subject: bySubject(ranked) } : {}),
           sections: sections.filter((x) => onPage.has(key(x.subjectCourse))),
+          // What the tags on the shown sections mean (review minor).
+          ...shownTagNames(
+            sections.filter((x) => onPage.has(key(x.subjectCourse))),
+            tagNames,
+          ),
           applied_constraints: appliedConstraints,
           data_as_of: meta.fetchedAt,
           _source: registrar

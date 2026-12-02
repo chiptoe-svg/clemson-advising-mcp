@@ -286,8 +286,7 @@ export function catalogRulesAsDw(
                 it.credits,
               ),
             );
-          }
-          else if (it.kind === "choice" && it.one_of.length)
+          } else if (it.kind === "choice" && it.one_of.length)
             out.push(
               rule(
                 `catalog:choice:${it.one_of.join("/")}`,

@@ -83,6 +83,19 @@ writeScheduleDb({
   sections: [sec("201908", "9", "ENSP2000", undefined)],
 });
 
+// A term whose tags were read for one slice only: the table exists, but the
+// term's tags were never recorded in full.
+writeScheduleDb({
+  term: "201801",
+  termDescription: "Spring 2018",
+  fetchedAt: "2018-01-01T00:00:00Z",
+  sectionCount: 2,
+  sections: [
+    sec("201801", "11", "HIST1010", [["GLCH", "Global Challenges"]]),
+    sec("201801", "12", "PHIL1010", undefined),
+  ],
+});
+
 const { querySectionsEngine } =
   await import("../src/mcp-tools/section-query.ts");
 const { searchClasses } = await import("../src/mcp-tools/core-search.ts");
@@ -194,4 +207,31 @@ test("without a program, the answer says unlisted areas are not a no", async () 
   const b = await ccr({ courses: ["GC 4400"] });
   assert.match(b._note, /not listed/i);
   assert.match(b._note, /maybe/i);
+});
+
+// --- Review minors, done (Chip, 2026-12-02: "Do all the open items") --------
+
+test("the not-recorded error does not tell a subject search to add a subject", () => {
+  const r = querySectionsEngine({
+    term: "201908",
+    subject: "ENSP",
+    attribute: "GLCH",
+  } as never);
+  assert.ok("error" in r);
+  const e = (r as { error: string }).error;
+  assert.doesNotMatch(e, /search by subject instead/);
+  assert.match(e, /without attribute/);
+});
+
+test("a term whose tags were only partly read shows no tags at all", () => {
+  const r = querySectionsEngine({ term: "201801", subject: "HIST" } as never);
+  assert.ok(!("error" in r));
+  const sections = (r as unknown as { sections: Record<string, unknown>[] })
+    .sections;
+  assert.equal("attributes" in sections[0], false);
+});
+
+test("with no tags held anywhere, tags_from says so", async () => {
+  const b = await ccr({ courses: ["ZZZ 1234"] });
+  assert.equal(b.courses[0].tags_from, "none held");
 });

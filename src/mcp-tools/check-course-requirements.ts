@@ -176,7 +176,9 @@ export const checkCourseRequirements: McpToolDefinition = {
           additionalProperties: { type: "array", items: { type: "string" } },
           description:
             "Optional: a course's Degree Works attribute tags from the " +
-            'student\'s audit, e.g. {"ENGL 2120": ["LIT", "CCA"]}. These win.',
+            'student\'s audit, e.g. {"ENGL 2120": ["LIT", "CCA"]}. They win ' +
+            "over Banner's tags; a course on the newest gen-ed list still " +
+            "counts for that area.",
         },
       },
       required: ["courses"],
@@ -306,7 +308,7 @@ function genEdOnly(
         ? "caller"
         : fromBanner
           ? `banner ${fromBanner.term}`
-          : "catalog list",
+          : "none held",
       ...(f.tags ? { tags: f.tags } : {}),
       ...(catalogFacts.courseUrls[code]
         ? { catalog: catalogFacts.courseUrls[code] }
@@ -423,7 +425,7 @@ export function checkCourses(
         ? "caller"
         : fromBanner
           ? `banner ${fromBanner.term}`
-          : "catalog list",
+          : "none held",
       ...(facts.courseUrls[code] ? { catalog: facts.courseUrls[code] } : {}),
       counts_for: countsFor,
       ...(ifSubstituted.length ? { if_substituted: ifSubstituted } : {}),
