@@ -88,7 +88,9 @@ export function alsoCountsFor(
     if (ids.has(r.id) || isOpenRule(r)) continue;
     if (groups.has(r.group?.id) || groups.has(r.parent?.id)) continue;
     if (!targetShared && !r.shared) continue;
-    if (matchCourse(r, course, facts)?.verdict === "yes") out.push(r.label);
+    // Options of one Subset or group are one requirement: name it once.
+    if (matchCourse(r, course, facts)?.verdict === "yes")
+      out.push(r.parent?.label ?? r.group?.label ?? r.label);
   }
   return [...new Set(out)];
 }

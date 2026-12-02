@@ -213,8 +213,9 @@ test("a course that also counts for a major rule ranks first under a shared requ
 
 test("the major rule shows the shared gen-ed it also counts for", async () => {
   const b = await ok("Marketing Elective");
+  // Both Global Challenges options admit it; named once, by their Subset.
   assert.deepEqual(entry(b, "MKT 3030").also_counts_for, [
-    "GENERAL EDUCATION - Global Challenges (6 Cr) › #1 - Any Global Challenges course",
+    "GENERAL EDUCATION - Global Challenges (6 Cr)",
   ]);
 });
 
@@ -226,4 +227,11 @@ test("two non-shared rules are not 'counts twice' (Degree Works places once)", a
 test("a catalog slot answer carries no also_counts_for", async () => {
   const b = await ok("GC Technical");
   for (const c of b.courses) assert.equal("also_counts_for" in c, false);
+});
+
+test("the other option of the same shared Subset is not 'counts twice'", async () => {
+  // HIST 3210 fits both Global Challenges options (#1 and #2), which are
+  // alternatives inside one shared Subset, not a second count.
+  const b = await ok("21-1");
+  assert.equal("also_counts_for" in entry(b, "HIST 3210"), false);
 });

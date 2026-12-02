@@ -25,6 +25,9 @@
         { "ruleId": "21", "label": "GENERAL EDUCATION - Global Challenges (6 Cr)", "labelTag": "GLCH", "ruleType": "Subset",
           "requirement": { "qualifierArray": [ { "name": "NONEXCLUSIVE", "text": "ShareWith" } ] },
           "ruleArray": [
+            { "ruleId": "21-0", "label": "#2 -3000 level or higher Global Challenges course", "ruleType": "Course",
+              "requirement": { "creditsBegin": "3", "connector": ",", "classCreditOperator": "OR",
+                "courseArray": [ { "discipline": "@", "number": "3000", "numberEnd": "4999", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["GLCH"] } ] } ] } },
             { "ruleId": "21-1", "label": "#1 - Any Global Challenges course", "ruleType": "Course",
               "requirement": { "creditsBegin": "3", "connector": ",", "classCreditOperator": "OR",
                 "courseArray": [ { "discipline": "@", "number": "1000", "numberEnd": "2999", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["GLCH"] } ] },
