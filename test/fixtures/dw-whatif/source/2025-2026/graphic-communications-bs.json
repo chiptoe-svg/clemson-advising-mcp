@@ -1,0 +1,47 @@
+{
+  "_comment": "SYNTHETIC Degree Works What-If export for tests (2026-12-02). Shape copied from real exports; content invented. No student data.",
+  "auditHeader": { "studentName": "", "studentId": "" },
+  "classInformation": { "classArray": [ { "discipline": "ZZZ", "number": "9999", "studentName": "PLANTED NAME" } ] },
+  "blockArray": [
+    { "header": { "requirementType": "DEGREE" },
+      "ruleArray": [
+        { "ruleId": "1", "label": "SC REACH ACT REQUIREMENT", "ruleType": "Block", "requirement": { "numBlocks": "1", "type": "OTHER", "value": "REACH" } }
+      ] },
+    { "header": { "requirementType": "MAJOR" },
+      "ruleArray": [
+        { "ruleId": "12-1", "label": "SC REACH ACT REQUIREMENT", "labelTag": "RANM", "ruleType": "Course", "ifElsePart": "IfPart",
+          "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR", "courseArray": [ { "discipline": "POSC", "number": "1010" } ] } },
+        { "ruleId": "12-2", "label": "SC REACH ACT REQUIREMENT", "labelTag": "RANM", "ruleType": "Course", "ifElsePart": "IfPart",
+          "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR", "courseArray": [ { "discipline": "HIST", "number": "1010" } ] } },
+        { "ruleId": "10", "label": "Commercial Printing (4 Cr)", "ruleType": "Course",
+          "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "GC", "number": "4400" } ] } },
+        { "ruleId": "17", "label": "GENERAL EDUCATION - Arts and Humanities (3 Cr)", "labelTag": "LIT", "ruleType": "Course",
+          "requirement": { "creditsBegin": "3", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "@", "number": "@", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["LIT"] } ] } ] } },
+        { "ruleId": "31", "label": "GENERAL EDUCATION - Arts and Humanities (3 Cr)", "labelTag": "NONL", "ruleType": "Course",
+          "requirement": { "creditsBegin": "3", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "@", "number": "@", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["NONL"] } ] } ] } },
+        { "ruleId": "21", "label": "GENERAL EDUCATION - Global Challenges (6 Cr)", "labelTag": "GLCH", "ruleType": "Subset",
+          "requirement": { "qualifierArray": [ { "name": "NONEXCLUSIVE", "text": "ShareWith" } ] },
+          "ruleArray": [
+            { "ruleId": "21-1", "label": "#1 - Any Global Challenges course", "ruleType": "Course",
+              "requirement": { "creditsBegin": "3", "connector": ",", "classCreditOperator": "OR",
+                "courseArray": [ { "discipline": "@", "number": "1000", "numberEnd": "2999", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["GLCH"] } ] },
+                                 { "discipline": "@", "number": "3000", "numberEnd": "4999", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["GLCH"] }, { "code": "DWRESIDENT", "operator": "=", "valueList": ["Y"] } ] } ] } }
+          ] },
+        { "ruleId": "24", "label": "GENERAL EDUCATION - Oral Communication (3 Cr)", "ruleType": "Group",
+          "requirement": { "numberOfGroups": "2", "numberOfRules": "2" },
+          "ruleArray": [
+            { "ruleId": "24-0", "label": "-COMM Coursework", "ruleType": "Course",
+              "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR", "courseArray": [ { "discipline": "COMM", "number": "1500" } ] } },
+            { "ruleId": "24-1", "label": "-AS Cluster", "ruleType": "Course",
+              "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR", "courseArray": [ { "discipline": "AS", "number": "1090" } ] } }
+          ] },
+        { "ruleId": "35", "label": "MAJOR REQUIREMENT I (15 Cr)", "ruleType": "Course", "ifElsePart": "ElsePart",
+          "requirement": { "creditsBegin": "15", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "ECON", "number": "3160", "numberEnd": "4999" } ],
+            "except": { "courseArray": [ { "discipline": "ECON", "number": "3990" }, { "discipline": "AGRB", "number": "@" } ] } } }
+      ] }
+  ]
+}
