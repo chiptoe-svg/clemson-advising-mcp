@@ -162,3 +162,36 @@ test("without a program, a course with no gen-ed tag lists no gen-ed", async () 
   const b = await ccr({ courses: ["GC 4400"] });
   assert.deepEqual(b.courses[0].gen_ed, []);
 });
+
+// Final review, Important 1: an attribute that empties a live answer is a
+// filter Banner never saw, so the answer keeps its hedge and names it.
+test("a live search the attribute empties keeps its hedge and names the filter", async () => {
+  const { makeSearchClasses } = await import("../src/mcp-tools/core-search.ts");
+  const tool = makeSearchClasses({
+    searchLive: async () =>
+      ({
+        totalCount: 1,
+        sections: [sec("202701", "1", "HIST1010", [["HONR", "Honors"]])],
+        snapshotDate: null,
+        scope: "live",
+      }) as never,
+    writeBack: () => true,
+  } as never);
+  const r = (await tool.handler({
+    term: "202701",
+    subject: "HIST",
+    attribute: "GLCH",
+    refresh: true,
+  })) as CallToolResult;
+  const b = JSON.parse(text(r));
+  assert.equal(b.filters_applied.attribute, "GLCH");
+  assert.doesNotMatch(b.note, /Banner lists no/);
+});
+
+// Final review, Important 2: an empty gen_ed is not "no" (Chip: an off-list
+// gen-ed is maybe, never no).
+test("without a program, the answer says unlisted areas are not a no", async () => {
+  const b = await ccr({ courses: ["GC 4400"] });
+  assert.match(b._note, /not listed/i);
+  assert.match(b._note, /maybe/i);
+});

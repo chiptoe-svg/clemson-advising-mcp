@@ -299,6 +299,7 @@ const NARROWING_ARGS = [
   "no_meeting_before",
   "no_meeting_after",
   "open_seats_only",
+  "attribute",
 ];
 
 function withAbsenceNote<T extends { totalCount: number; scope?: string }>(
@@ -318,6 +319,7 @@ function withAbsenceNote<T extends { totalCount: number; scope?: string }>(
     "no_meeting_before",
     "no_meeting_after",
     "open_seats_only",
+    "attribute",
     "refresh",
   ]) {
     if (args[k] !== undefined && args[k] !== "" && args[k] !== false)

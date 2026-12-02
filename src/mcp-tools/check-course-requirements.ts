@@ -363,7 +363,10 @@ function genEdOnly(
       "No program given: university-wide gen-ed areas only, from the " +
       "course's Banner tags (else the newest gen-ed list). A program may " +
       "narrow which of these it accepts (e.g. a 3000-level Global " +
-      "Challenges course); give program to check its own rules.",
+      "Challenges course); give program to check its own rules. Only yes " +
+      "answers are listed: an area not listed is not shown by the course's " +
+      "tags or the gen-ed list — a maybe (a substitution could allow it), " +
+      "never a no.",
   };
 }
 
