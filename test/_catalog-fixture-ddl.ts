@@ -65,6 +65,19 @@ export const CATALOG_FIXTURE_DDL: Record<string, string> = {
       credits INTEGER, footnote_refs TEXT, ordering INTEGER
     );`,
 
+  advisor_course: `
+    CREATE TABLE advisor_course (
+      id INTEGER PRIMARY KEY, program TEXT NOT NULL DEFAULT 'Graphic Communications, BS',
+      slot_type TEXT NOT NULL, catalog_year TEXT, code TEXT NOT NULL,
+      action TEXT NOT NULL DEFAULT 'allow', note TEXT, added_on TEXT NOT NULL DEFAULT ''
+    );`,
+
+  footnote: `
+    CREATE TABLE footnote (
+      id INTEGER PRIMARY KEY, program_id INTEGER NOT NULL REFERENCES program(id),
+      number INTEGER NOT NULL, text TEXT NOT NULL
+    );`,
+
   registrar_requirement: `
     CREATE TABLE registrar_requirement (
       id INTEGER PRIMARY KEY, program_id INTEGER NOT NULL REFERENCES program(id),

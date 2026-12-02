@@ -1,0 +1,256 @@
+// Six deferred review minors and the logic review's catalog fallbacks
+// (Chip, 2026-12-02): check-course-requirements and find-requirement-sections
+// answer programs and years with no Degree Works export from the catalog,
+// name minimum grades, resolve the term they are given, and read caller tags
+// in any case.
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import Database from "better-sqlite3";
+
+import { catalogFixtureDdl } from "./_catalog-fixture-ddl.ts";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "advising-fixes-"));
+process.env.STATE_DIR = TMP;
+process.env.CATALOG_DB = path.join(TMP, "catalog.db");
+fs.cpSync(
+  path.join(HERE, "fixtures", "dw-whatif"),
+  path.join(TMP, "registrar"),
+  { recursive: true },
+);
+// A second program whose one rule carries a minimum grade.
+const MG = "Minimum Grade Test, BS";
+fs.writeFileSync(
+  path.join(TMP, "registrar", "source", "2025-2026", "mg-test.json"),
+  JSON.stringify({
+    blockArray: [
+      {
+        ruleArray: [
+          {
+            ruleType: "Course",
+            ruleId: "1",
+            label: "Major Course",
+            requirement: {
+              classesBegin: "1",
+              courseArray: [{ discipline: "GC", number: "4400", withArray: [] }],
+              qualifierArray: [{ name: "MINGRADE", minGrade: "2.0" }],
+            },
+          },
+        ],
+      },
+    ],
+  }),
+);
+fs.writeFileSync(
+  path.join(TMP, "registrar", "2025-2026", "mg-test.json"),
+  JSON.stringify({ program: MG }),
+);
+fs.mkdirSync(path.join(TMP, "clemson"), { recursive: true });
+
+const GC = "Graphic Communications, BS";
+const PB = "Pre-Business";
+{
+  const db = new Database(process.env.CATALOG_DB);
+  db.exec(
+    catalogFixtureDdl(
+      "catalog_year",
+      "program",
+      "requirement_rule",
+      "requirement_rule_effective",
+      "requirement_group",
+      "plan_item",
+      "footnote",
+      "advisor_course",
+      "gen_ed_category",
+      "course",
+    ),
+  );
+  db.exec(`
+    INSERT INTO catalog_year (id, label) VALUES (1, '2022-2023'), (2, '2025-2026');
+    INSERT INTO program (id, catalog_year_id, name) VALUES
+      (1, 1, '${GC}'), (2, 2, '${PB}'), (3, 2, '${GC}');
+    INSERT INTO requirement_rule (program_id, slot_type, rule) VALUES
+      (2, 'Social Science Requirement',
+        '${JSON.stringify({ slot_type: "Social Science Requirement", total_credits: 0, explicit_courses: ["ANTH 2010", "PSYC 2010"], raw_text: "" })}');
+    INSERT INTO requirement_group (id, program_id, label, kind) VALUES
+      (1, 1, 'Freshman Fall', 'term'), (2, 2, 'Freshman Fall', 'term');
+    INSERT INTO plan_item (group_id, kind, course_code, one_of, slot_type, credits, ordering) VALUES
+      (1, 'slot', NULL, NULL, 'Arts and Humanities (Literature) Requirement', 3, 1),
+      (2, 'slot', NULL, NULL, 'Social Science Requirement', 3, 1),
+      (2, 'slot', NULL, NULL, 'Global Challenges Requirement', 3, 2),
+      (2, 'fixed_course', 'ECON 2110', NULL, NULL, 3, 3);
+    INSERT INTO gen_ed_category (catalog_year_id, name, allowed_courses, subcategories) VALUES
+      (2, 'Global Challenges', '["HIST 3210"]', NULL);
+  `);
+  db.close();
+}
+
+const { writeScheduleDb } = await import("../src/clemson-schedule-db.ts");
+const sec = (crn: string, course: string, codes: string[]) => ({
+  term: "202701",
+  termDescription: "Spring 2027",
+  crn,
+  subjectCourse: course,
+  section: "001",
+  title: course,
+  campus: null,
+  scheduleType: null,
+  instructionalMethod: null,
+  partOfTerm: "1",
+  crossList: null,
+  creditHours: 3,
+  enrollment: 0,
+  maxEnrollment: 20,
+  seatsAvailable: 20,
+  waitCount: 0,
+  waitCapacity: 0,
+  open: true,
+  meetings: [],
+  instructors: [],
+  attributes: codes.map((code) => ({ code, description: null })),
+});
+writeScheduleDb({
+  term: "202701",
+  termDescription: "Spring 2027",
+  fetchedAt: "2026-12-02T00:00:00Z",
+  sectionCount: 5,
+  sections: [
+    sec("1", "PHIL1010", ["NONL"]),
+    sec("2", "ENGL2120", ["LIT"]),
+    sec("3", "MKT3030", []),
+    sec("4", "HIST3210", ["GLCH"]),
+    sec("5", "ANTH2010", ["SOSC"]),
+  ],
+});
+
+const { checkCourseRequirements } =
+  await import("../src/mcp-tools/check-course-requirements.ts");
+const { findRequirementSections } =
+  await import("../src/mcp-tools/clemson-advising.ts");
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+
+const text = (r: CallToolResult) => (r.content[0] as { text: string }).text;
+async function ccr(args: Record<string, unknown>) {
+  const r = (await checkCourseRequirements.handler(args)) as CallToolResult;
+  assert.equal(r.isError, undefined, text(r));
+  return JSON.parse(text(r));
+}
+async function frs(args: Record<string, unknown>) {
+  return (await findRequirementSections.handler({
+    term: "202701",
+    completed_courses: [],
+    ...args,
+  })) as CallToolResult;
+}
+const ruleOf = (b: any, id: string) =>
+  b.courses[0].counts_for.find((r: any) => r.id === id);
+
+// --- Six minors -------------------------------------------------------------
+
+test("a choose-from group says how many of how many, not 'one of N needed'", async () => {
+  const b = await ccr({ courses: ["COMM 1500"], program: GC });
+  const r = ruleOf(b, "24-0");
+  assert.doesNotMatch(r.choose, /one of \d+ needed/);
+  assert.match(r.choose, /2 of the 2/);
+});
+
+test("a class-unit requirement reports no credit total, not 0", async () => {
+  const r = await frs({ requirement: "Marketing Elective", program: GC });
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.notEqual(b.total_credits_required, 0);
+  assert.equal(b.registrar_requirement.unit, "classes");
+});
+
+test("a minimum grade is named in the answer", async () => {
+  const b = await ccr({ courses: ["GC 4400"], program: MG });
+  const r = ruleOf(b, "1");
+  assert.equal(r.min_grade, "C");
+  assert.match(r.reason, /minimum grade C/);
+});
+
+test("a term given in words is resolved; an unreadable one is an error", async () => {
+  const b = await ccr({
+    courses: ["PHIL 1010"],
+    program: GC,
+    term: "Spring 2027",
+  });
+  assert.equal(b.courses[0].tags_from, "banner 202701");
+  const bad = (await checkCourseRequirements.handler({
+    courses: ["PHIL 1010"],
+    term: "Spring 20x7",
+  })) as CallToolResult;
+  assert.equal(bad.isError, true);
+});
+
+test("Degree Works rules not held: find-requirement-sections says so", async () => {
+  const r = await frs({ requirement: "Specialty Widgets", program: PB });
+  assert.equal(r.isError, true);
+  assert.match(text(r), /No Degree Works rules are held for Pre-Business/);
+});
+
+test("caller tags count in any case", async () => {
+  const b = await ccr({
+    courses: ["MKT 3030"],
+    program: GC,
+    attributes: { "MKT 3030": ["nonl"] },
+  });
+  assert.equal(ruleOf(b, "31").verdict, "yes");
+});
+
+// --- Logic review: catalog fallbacks ------------------------------------------
+
+test("Pre-Business is answered from the catalog when Degree Works is not held", async () => {
+  const b = await ccr({ courses: ["ANTH 2010", "HIST 3210", "ECON 2110"], program: PB });
+  assert.equal(b.rules_from, "catalog");
+  const by = (code: string) => b.courses.find((c: any) => c.course === code);
+  const yes = (code: string, label: string) =>
+    by(code).counts_for.find((r: any) => r.label === label)?.verdict;
+  assert.equal(yes("ANTH 2010", "Social Science Requirement"), "yes");
+  assert.equal(yes("HIST 3210", "Global Challenges Requirement"), "yes");
+  assert.equal(yes("ECON 2110", "Required course ECON 2110"), "yes");
+  assert.match(b._note, /catalog/i);
+});
+
+test("a catalog year before Degree Works exports answers from its plan", async () => {
+  const b = await ccr({
+    courses: ["ENGL 2120"],
+    program: GC,
+    catalog_year: "2022-2023",
+  });
+  const lit = b.courses[0].counts_for.find(
+    (r: any) => r.label === "Arts and Humanities (Literature) Requirement",
+  );
+  assert.equal(lit.verdict, "yes");
+});
+
+test("find-requirement-sections fills a pre-export year's gen-ed plan slot by tag", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature) Requirement",
+    program: GC,
+    catalog_year: "2022-2023",
+  });
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.deepEqual(
+    b.courses.map((c: any) => c.course),
+    ["ENGL 2120"],
+  );
+});
+
+test("the plan's slot name reaches Degree Works' own rule where it is held", async () => {
+  const r = await frs({
+    requirement: "Global Challenges Requirement",
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.match(b.registrar_requirement.label, /GENERAL EDUCATION - Global Challenges/);
+  assert.ok(b.courses.some((c: any) => c.course === "HIST 3210"));
+});

@@ -11,8 +11,15 @@ import {
   dwProgramsHeld,
   loadDwRules,
   withDwAttributeLists,
+  type DwRule,
 } from "../dw-rules.js";
-import { getGcRequirementFacts } from "../gc-curriculum.js";
+import {
+  catalogRulesAsDw,
+  catalogYearsFor,
+  getGcRequirementFacts,
+} from "../gc-curriculum.js";
+import { GEN_ED_AREAS } from "../gen-ed-areas.js";
+import { parseTermCode } from "../term-resolve.js";
 import { matchCourse, type CourseFacts } from "../requirement-match.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
@@ -20,15 +27,6 @@ import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
 
 const MAX_COURSES = 20;
 
-/** The university-wide gen-ed areas a Banner tag decides (catalog-read's
- *  genEdListsForAttributes keys). */
-const GEN_ED_AREAS: Record<string, string> = {
-  LIT: "Arts and Humanities (Literature)",
-  NONL: "Arts and Humanities (Non-Literature)",
-  NSWL: "Natural Sciences with Lab",
-  SOSC: "Social Sciences",
-  GLCH: "Global Challenges",
-};
 
 let genEdPages: Record<string, string> | null = null;
 /** The newest catalog year's General Education page. */
@@ -54,6 +52,54 @@ function genEdPage(): string | null {
 function courseCode(raw: string): string | null {
   const m = /^\s*([A-Za-z]{2,4})\s*(\d{4}[A-Za-z]?)\s*$/.exec(raw);
   return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null;
+}
+
+/** Degree Works' "2.0" as the letter an advisor says. */
+function letterGrade(g: string | null | undefined): string | null {
+  if (!g) return null;
+  const n = Number(g);
+  if (!Number.isFinite(n)) return g;
+  return n >= 4 ? "A" : n >= 3 ? "B" : n >= 2 ? "C" : n >= 1 ? "D" : g;
+}
+
+/** The rules to check against: Degree Works' own when held for the program
+ *  and year, else the catalog's (Pre-Business; years before 2023-24 —
+ *  logic review 2026-12-02). */
+function programRules(
+  given: string,
+  askedYear: string | undefined,
+):
+  | { program: string; year: string; rules: DwRule[]; from: "degree works" | "catalog" }
+  | { error: string } {
+  const held = resolveHeldProgram(given);
+  if (!("error" in held)) {
+    const years = dwProgramsHeld()
+      .filter((h) => h.program === held.program)
+      .map((h) => h.year)
+      .sort();
+    const year = askedYear ?? years[years.length - 1];
+    const rules = loadDwRules(held.program, year);
+    if (rules) return { program: held.program, year, rules, from: "degree works" };
+  }
+  const inCatalog = catalogYearsFor(
+    "error" in held ? given : held.program,
+  );
+  const hit = askedYear
+    ? inCatalog.find((c) => c.year === askedYear)
+    : inCatalog[inCatalog.length - 1];
+  const rules = hit ? catalogRulesAsDw(hit.year, hit.name) : null;
+  if (hit && rules)
+    return { program: hit.name, year: hit.year, rules, from: "catalog" };
+  return {
+    error:
+      `No Degree Works rules held, and no catalog plan, for "${given}"` +
+      (askedYear ? ` in ${askedYear}` : "") +
+      ". " +
+      ("error" in held ? held.error : "") +
+      (inCatalog.length
+        ? ` Catalog years held: ${inCatalog.map((c) => c.year).join(", ")}.`
+        : ""),
+  };
 }
 
 /** A held program by exact name, else the one held program whose name
@@ -156,36 +202,33 @@ export const checkCourseRequirements: McpToolDefinition = {
       return err(
         `not course codes: ${bad.join(", ")} (expected e.g. "GC 4400")`,
       );
-    const term = typeof args.term === "string" ? args.term.trim() : undefined;
+    // A term in words ("Spring 2027") is read as its code; one that cannot
+    // be read is an error, never silently the newest term (review minor).
+    let term: string | undefined;
+    if (typeof args.term === "string" && args.term.trim()) {
+      const t = parseTermCode(args.term);
+      if ("error" in t) return err(t.error);
+      term = t.term;
+    }
+    // Caller tags in any case: "lit" is LIT (review minor).
     const callerTags: Record<string, string[]> = {};
     if (args.attributes && typeof args.attributes === "object")
       for (const [k, v] of Object.entries(args.attributes as object)) {
         const code = courseCode(k);
         if (code && Array.isArray(v))
-          callerTags[code] = v.filter(
-            (x): x is string => typeof x === "string",
-          );
+          callerTags[code] = v
+            .filter((x): x is string => typeof x === "string")
+            .map((x) => x.trim().toUpperCase());
       }
     if (typeof args.program !== "string" || !args.program.trim())
       return okJson(genEdOnly(codes, term, callerTags));
-    const resolved = resolveHeldProgram(args.program);
-    if ("error" in resolved) return err(resolved.error);
-    const program = resolved.program;
-    const years = dwProgramsHeld()
-      .filter((h) => h.program === program)
-      .map((h) => h.year)
-      .sort();
-    const year =
+    const askedYear =
       typeof args.catalog_year === "string" && args.catalog_year.trim()
         ? args.catalog_year.trim()
-        : years[years.length - 1];
-    const rules = loadDwRules(program, year);
-    if (!rules)
-      return err(
-        `No Degree Works rules held for ${program} ${year}; held years: ` +
-          `${years.join(", ")}. This says nothing about what the degree ` +
-          "requires that year.",
-      );
+        : undefined;
+    const source = programRules(args.program, askedYear);
+    if ("error" in source) return err(source.error);
+    const { program, year, rules, from } = source;
 
     const banner = courseTags(codes, term);
     const catalogFacts = getGcRequirementFacts(year, program, codes);
@@ -231,20 +274,24 @@ export const checkCourseRequirements: McpToolDefinition = {
           return [];
         }
         const catalog = opt?.attributes.length ? genEd : facts.programUrl;
+        const grade = letterGrade(opt?.minGrade ?? r.minGrade);
         return [
           {
             id: r.id,
             label: r.label,
             verdict: v.verdict,
-            reason: v.reason,
+            reason: grade
+              ? `${v.reason} (minimum grade ${grade})`
+              : v.reason,
             need: r.need,
             unit: r.unit,
             shared: r.shared,
             ...(r.group
               ? {
-                  choose: `one of ${r.group.needed} needed in "${r.group.label}"`,
+                  choose: `${r.group.needed} of the ${r.group.of} options in "${r.group.label}" are needed`,
                 }
               : {}),
+            ...(grade ? { min_grade: grade } : {}),
             sources: catalog ? { catalog } : {},
           },
         ];
@@ -275,11 +322,19 @@ export const checkCourseRequirements: McpToolDefinition = {
     return okJson({
       program,
       catalog_year: year,
+      rules_from: from,
+      ...(term ? { term } : {}),
       courses,
       _note:
-        "can count for = Degree Works' rule admits the course; the student's " +
-        "audit places it. An empty counts_for means no requirement of this " +
-        "program admits it without a substitution.",
+        from === "catalog"
+          ? `No Degree Works export is held for ${program} ${year}, so this ` +
+            "is read from the catalog plan and its named requirements; gen-ed " +
+            "slots go by the course's Banner tags. The student's audit is the " +
+            "final word. An empty counts_for means no catalog requirement " +
+            "names the course."
+          : "can count for = Degree Works' rule admits the course; the student's " +
+            "audit places it. An empty counts_for means no requirement of this " +
+            "program admits it without a substitution.",
     });
   },
 };

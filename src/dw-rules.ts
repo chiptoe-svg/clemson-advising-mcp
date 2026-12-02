@@ -23,6 +23,8 @@ export interface DwOption {
   attributes: string[];
   /** DWRESIDENT = Y: taken at Clemson. */
   resident: boolean;
+  /** DWGRADE >= on this option ("2.0"), or null. */
+  minGrade?: string | null;
 }
 
 export interface DwExcept {
@@ -46,12 +48,14 @@ export interface DwRule {
   /** NONEXCLUSIVE on the rule or an enclosing Subset: may count here and
    *  elsewhere. */
   shared: boolean;
-  /** Enclosing "Choose from N" group. */
-  group: { id: string; label: string; needed: number } | null;
+  /** Enclosing "Choose from N" group: `needed` of its `of` options. */
+  group: { id: string; label: string; needed: number; of: number } | null;
   /** Enclosing Subset (e.g. Global Challenges' two options). */
   parent: { id: string; label: string } | null;
   /** Degree Works if/else branch the rule sits in. */
   branch: "if" | "else" | null;
+  /** MINGRADE on the rule ("2.0" = C), or null. */
+  minGrade?: string | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -118,8 +122,19 @@ function option(c: Obj): DwOption {
     numberEnd: text(c.numberEnd) || null,
     attributes: values("ATTRIBUTE"),
     resident: values("DWRESIDENT").includes("Y"),
+    minGrade:
+      withs.find((w) => text(w.code) === "DWGRADE" && text(w.operator) === ">=")
+        ? (values("DWGRADE")[0] ?? null)
+        : null,
   };
 }
+
+const minGradeOf = (r: Obj): string | null => {
+  const q = list(obj(r.requirement).qualifierArray).find(
+    (x) => text(x.name) === "MINGRADE",
+  );
+  return q ? text(q.minGrade) || null : null;
+};
 
 const sharedFlag = (r: Obj) =>
   list(obj(r.requirement).qualifierArray).some(
@@ -145,6 +160,7 @@ function collect(dwRules: Obj[]): DwRule[] {
             id,
             label,
             needed: Number(text(req.numberOfGroups)) || 1,
+            of: list(r.ruleArray).length,
           },
         });
       else if (type === "Subset")
@@ -181,6 +197,7 @@ function collect(dwRules: Obj[]): DwRule[] {
                 : branch === "ElsePart"
                   ? "else"
                   : null,
+            minGrade: minGradeOf(r),
           },
         });
       }

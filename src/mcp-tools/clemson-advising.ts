@@ -45,7 +45,7 @@ import {
 
 interface RequirementRule {
   slot_type: string;
-  total_credits: number;
+  total_credits: number | null;
   explicit_courses: string[];
   raw_text: string;
 }
@@ -505,6 +505,7 @@ export function makeFindRequirementSections(
         let registrar:
           Extract<RegistrarLookup, { kind: "found" }>["info"] | null = null;
         let registrarLabels: string[] = [];
+        let registrarHeld = true;
         let alsoCounts = new Map<string, string[]>();
         if (!rule && resolvedYear) {
           const found = registrarRequirementCourses(
@@ -537,12 +538,17 @@ export function makeFindRequirementSections(
             alsoCounts = found.alsoCountsFor;
             rule = {
               slot_type: found.info.label,
+              // A class-count rule has no credit total: null, never 0
+              // (review minor; need + unit carry it).
               total_credits:
-                found.info.unit === "credits" ? (found.info.need ?? 0) : 0,
+                found.info.unit === "credits" ? (found.info.need ?? null) : null,
               explicit_courses: found.courses,
               raw_text: "",
             };
-          } else registrarLabels = found.labels;
+          } else {
+            registrarLabels = found.labels;
+            registrarHeld = found.held;
+          }
         }
         if (!rule) {
           // Unknown slot — the discriminator redirect: list the valid slot
@@ -578,7 +584,12 @@ export function makeFindRequirementSections(
                 : "No requirement slots could be found for this program/catalog year.") +
               (registrarLabels.length > 0
                 ? ` Degree Works requirements: ${registrarLabels.join("; ")}.`
-                : ""),
+                : "") +
+              (registrarHeld
+                ? ""
+                : ` No Degree Works rules are held for ${programName}` +
+                  `${yearLabel ? ` ${yearLabel}` : ""}, so only the catalog's ` +
+                  "slot names and its gen-ed areas (e.g. \"Global Challenges\") work."),
           );
         }
 

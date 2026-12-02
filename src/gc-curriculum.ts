@@ -19,6 +19,8 @@ import {
   openCatalog,
   programSourceUrl,
 } from "./catalog-read.js";
+import type { DwRule } from "./dw-rules.js";
+import { areaRule, genEdAreaOf } from "./gen-ed-areas.js";
 
 /**
  * A catalog lookup that named a program the catalog year does not have. Carries
@@ -149,5 +151,140 @@ export function getGcRequirementFacts(
     }));
   } catch {
     return { genEdLists: {}, courseUrls: {}, programUrl: null };
+  }
+}
+
+/**
+ * A program's catalog requirements in Degree Works' rule shape, for programs
+ * and years with no Degree Works export held (Pre-Business, catalog years
+ * before 2023-24; logic review 2026-12-02). Named rules (requirement_rule,
+ * advisor sets merged), the plan's fixed courses and one-of choices, and its
+ * gen-ed slots, which take the area's Banner tag (Chip: tags are valid
+ * regardless of catalog year). Null when the catalog lacks the program/year.
+ */
+export function catalogRulesAsDw(year: string, program: string): DwRule[] | null {
+  try {
+    return withCatalog((db) => {
+      const plan = getProgramPlanRow(db, year, program);
+      const named = getRequirementRulesRows(db, year, program);
+      const out: DwRule[] = [];
+      const course = (code: string) => {
+        const m = /^([A-Z]{2,4})\s*(\d{4}[A-Z]?)$/.exec(code.trim());
+        return m
+          ? [
+              {
+                subject: m[1],
+                number: m[2],
+                numberEnd: null,
+                attributes: [],
+                resident: false,
+                minGrade: null,
+              },
+            ]
+          : [];
+      };
+      const rule = (
+        id: string,
+        label: string,
+        options: DwRule["options"],
+        need: number | null,
+        except: DwRule["except"] = [],
+      ): DwRule => ({
+        id,
+        label,
+        dwLabel: label,
+        need,
+        unit: need ? "credits" : null,
+        options,
+        except,
+        shared: false,
+        group: null,
+        parent: null,
+        branch: null,
+        minGrade: null,
+      });
+      const ruleNames = new Set(named.map((r) => r.slot_type));
+      for (const r of named) {
+        const x = r.rule as {
+          total_credits?: unknown;
+          explicit_courses?: unknown;
+          advisor_courses?: unknown;
+          advisor_denies?: unknown;
+        };
+        const codes = [
+          ...(Array.isArray(x.explicit_courses) ? x.explicit_courses : []),
+          ...(Array.isArray(x.advisor_courses) ? x.advisor_courses : []),
+        ].filter((c): c is string => typeof c === "string");
+        const denies = (
+          Array.isArray(x.advisor_denies) ? x.advisor_denies : []
+        ).filter((c): c is string => typeof c === "string");
+        out.push(
+          rule(
+            `catalog:${r.slot_type}`,
+            r.slot_type,
+            [...new Set(codes)].flatMap(course),
+            typeof x.total_credits === "number" && x.total_credits > 0
+              ? x.total_credits
+              : null,
+            denies.flatMap(course),
+          ),
+        );
+      }
+      for (const g of plan.groups)
+        for (const it of g.items) {
+          if (it.kind === "fixed_course" && it.course_code)
+            out.push(
+              rule(
+                `catalog:course:${it.course_code}`,
+                `Required course ${it.course_code}`,
+                course(it.course_code),
+                it.credits,
+              ),
+            );
+          else if (it.kind === "choice" && it.one_of.length)
+            out.push(
+              rule(
+                `catalog:choice:${it.one_of.join("/")}`,
+                `One of ${it.one_of.join(", ")}`,
+                it.one_of.flatMap(course),
+                it.credits,
+              ),
+            );
+          else if (
+            it.kind === "slot" &&
+            it.slot_type &&
+            !ruleNames.has(it.slot_type)
+          ) {
+            const area = genEdAreaOf(it.slot_type);
+            if (area) out.push(areaRule(area, it.slot_type));
+          }
+        }
+      // One rule per label: a slot or course the plan repeats is one rule.
+      return [...new Map(out.map((r) => [r.id, r])).values()];
+    });
+  } catch (e) {
+    if (process.env.DEBUG_CATALOG_RULES) console.error(e);
+    return null;
+  }
+}
+
+/** Catalog years (oldest first) whose catalog lists `program` by exact name
+ *  (case-insensitive), with the name as the catalog spells it. */
+export function catalogYearsFor(
+  program: string,
+): { year: string; name: string }[] {
+  try {
+    return withCatalog(
+      (db) =>
+        db
+          .prepare(
+            `SELECT cy.label AS year, p.name AS name FROM program p
+             JOIN catalog_year cy ON cy.id = p.catalog_year_id
+             WHERE LOWER(p.name) = LOWER(?) ORDER BY cy.label`,
+          )
+          .all(program.trim()) as { year: string; name: string }[],
+    );
+  } catch {
+    return [];
   }
 }

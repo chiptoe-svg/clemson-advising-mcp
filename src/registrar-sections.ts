@@ -7,6 +7,7 @@ import type Database from "better-sqlite3";
 import { courseTags } from "./clemson-schedule-db.js";
 import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
 import { getGcRequirementFacts } from "./gc-curriculum.js";
+import { areaRule, genEdAreaOf } from "./gen-ed-areas.js";
 import {
   matchCourse,
   type CourseFacts,
@@ -106,7 +107,7 @@ export function alsoCountsFor(
 }
 
 export type RegistrarLookup =
-  | { kind: "none"; labels: string[] }
+  | { kind: "none"; labels: string[]; held: boolean }
   | { kind: "open"; label: string; accepts: string; hasExcept: boolean }
   | { kind: "error"; message: string }
   | {
@@ -139,11 +140,27 @@ export function registrarRequirementCourses(
   name: string,
   subjects: readonly string[] = [],
 ): RegistrarLookup {
-  const rules = loadDwRules(program, year);
-  if (!rules) return { kind: "none", labels: [] };
-  const matched = rulesNamed(rules, name);
+  const held = loadDwRules(program, year);
+  const rules = held ?? [];
+  let matched = rulesNamed(rules, name);
+  // A catalog plan's gen-ed slot ("Global Challenges Requirement"): Degree
+  // Works' own rules for that area where held (they may narrow it), else any
+  // course carrying the area's Banner tag (logic review 2026-12-02).
+  const area = matched.length === 0 ? genEdAreaOf(name) : null;
+  if (area) {
+    matched = rules.filter(
+      (r) =>
+        r.options.length > 0 &&
+        r.options.every((o) => o.attributes.includes(area)),
+    );
+    if (matched.length === 0) matched = [areaRule(area, name)];
+  }
   if (matched.length === 0)
-    return { kind: "none", labels: [...new Set(rules.map((r) => r.label))] };
+    return {
+      kind: "none",
+      labels: [...new Set(rules.map((r) => r.label))],
+      held: !!held,
+    };
   const head = heading(matched);
   if (!head)
     return {
