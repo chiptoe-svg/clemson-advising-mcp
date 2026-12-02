@@ -138,8 +138,14 @@ test("Banner's section tags decide a gen-ed attribute", async () => {
   const c = course(b, "PHIL 1010");
   assert.equal(c.tags_from, "banner 202701");
   assert.equal(rule(c, "31").verdict, "yes");
-  // LIT: tags held but without LIT → maybe, never no.
-  assert.equal(rule(c, "17").verdict, "maybe");
+  // LIT: tags held but without LIT → not in counts_for (noise on every
+  // course), but named as possible only by substitution — never "no".
+  assert.equal(rule(c, "17"), undefined);
+  assert.ok(
+    c.if_substituted.some((l: string) =>
+      /Arts and Humanities \(Literature\)/.test(l),
+    ),
+  );
 });
 
 test("tags from the caller's audit win", async () => {
@@ -227,4 +233,30 @@ test("get-degree-requirements carries Degree Works' exact rules when held", asyn
     ).text,
   );
   assert.equal("dw_rules" in none, false);
+});
+
+test("a major course is not listed as a gen-ed maybe", async () => {
+  const b = await ok({
+    courses: ["GC 4400"],
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  const c = course(b, "GC 4400");
+  assert.deepEqual(
+    c.counts_for.map((r: any) => r.verdict),
+    c.counts_for.map(() => "yes"),
+  );
+});
+
+test("with no tag information at all, a gen-ed maybe stays in counts_for", async () => {
+  // GEOL 1250 is in no held term and on no catalog list here.
+  const b = await ok({
+    courses: ["GEOL 1250"],
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  const c = course(b, "GEOL 1250");
+  assert.equal(c.tags_from, "catalog list");
+  assert.equal(rule(c, "21-1")?.verdict, "maybe");
+  assert.match(rule(c, "21-1").reason, /no tags held/);
 });

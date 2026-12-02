@@ -1,0 +1,598 @@
+{
+ "auditHeader": {
+  "auditId": "AUDIT-SYNTHETIC-GC-RICH",
+  "studentId": "C00000002",
+  "studentName": "Synthetic, Sample",
+  "auditType": "AA",
+  "whatIf": "N",
+  "inProgress": "N",
+  "studentEmail": "sample@example.invalid"
+ },
+ "degreeInformation": {
+  "degreeDataArray": [
+   {
+    "degree": "BS",
+    "school": "UG",
+    "catalogYear": "202510",
+    "catalogYearLit": "2025-2026",
+    "degreeLiteral": "Bachelor of Science",
+    "studentLevel": "UG"
+   }
+  ],
+  "goalArray": [
+   {
+    "code": "COLLEGE",
+    "value": "BS",
+    "valueLiteral": "College of Business",
+    "catalogYear": "202510"
+   },
+   {
+    "code": "MAJOR",
+    "value": "GC",
+    "valueLiteral": "Graphic Communications",
+    "catalogYear": "202510"
+   },
+   {
+    "code": "MINOR",
+    "value": "ENTR",
+    "valueLiteral": "Entrepreneurship",
+    "catalogYear": "202510"
+   }
+  ]
+ },
+ "blockArray": [
+  {
+   "requirementId": "RA900001",
+   "requirementType": "OTHER",
+   "requirementValue": "GENED",
+   "title": "General Education",
+   "catalogYear": "202510",
+   "percentComplete": "60",
+   "ruleArray": [
+    {
+     "label": "Arts and Humanities (Literature)",
+     "ruleId": "G1",
+     "ruleType": "Course",
+     "percentComplete": "100",
+     "requirement": {
+      "creditsBegin": "3",
+      "courseArray": [
+       {
+        "discipline": "@",
+        "number": "@",
+        "withArray": [
+         {
+          "code": "ATTRIBUTE",
+          "operator": "=",
+          "connector": "",
+          "valueList": [
+           "LIT"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "classesAppliedToRule": {
+      "classArray": [
+       {
+        "discipline": "ENGL",
+        "number": "2120",
+        "credits": "3",
+        "term": "202508",
+        "id": "901"
+       }
+      ]
+     }
+    },
+    {
+     "label": "Global Challenges",
+     "ruleId": "G2",
+     "ruleType": "Course",
+     "percentComplete": "100",
+     "requirement": {
+      "creditsBegin": "3",
+      "courseArray": [
+       {
+        "discipline": "@",
+        "number": "1000",
+        "numberEnd": "2999",
+        "withArray": [
+         {
+          "code": "ATTRIBUTE",
+          "operator": "=",
+          "connector": "",
+          "valueList": [
+           "GLCH"
+          ]
+         }
+        ]
+       },
+       {
+        "discipline": "@",
+        "number": "3000",
+        "numberEnd": "4999",
+        "withArray": [
+         {
+          "code": "ATTRIBUTE",
+          "operator": "=",
+          "connector": "AND",
+          "valueList": [
+           "GLCH"
+          ]
+         },
+         {
+          "code": "DWRESIDENT",
+          "operator": "=",
+          "connector": "",
+          "valueList": [
+           "Y"
+          ]
+         }
+        ]
+       }
+      ],
+      "qualifierArray": [
+       {
+        "name": "NONEXCLUSIVE",
+        "text": "ShareWith (MAJOR)"
+       }
+      ]
+     },
+     "classesAppliedToRule": {
+      "classArray": [
+       {
+        "discipline": "COMM",
+        "number": "3080",
+        "credits": "3",
+        "term": "202601",
+        "id": "902"
+       }
+      ]
+     }
+    },
+    {
+     "label": "Arts and Humanities (Non-Literature)",
+     "ruleId": "G3",
+     "ruleType": "Incomplete",
+     "percentComplete": "0",
+     "requirement": {
+      "creditsBegin": "3",
+      "courseArray": [
+       {
+        "discipline": "@",
+        "number": "@",
+        "withArray": [
+         {
+          "code": "ATTRIBUTE",
+          "operator": "=",
+          "connector": "",
+          "valueList": [
+           "NONL"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "requirementId": "RA900002",
+   "requirementType": "MAJOR",
+   "requirementValue": "GC",
+   "title": "Major in Graphic Communications",
+   "catalogYear": "202510",
+   "percentComplete": "50",
+   "ruleArray": [
+    {
+     "label": "GC 1040 Graphic Communications I",
+     "ruleId": "M1",
+     "ruleType": "Course",
+     "percentComplete": "100",
+     "requirement": {
+      "classesBegin": "1",
+      "courseArray": [
+       {
+        "discipline": "GC",
+        "number": "1040"
+       }
+      ]
+     },
+     "classesAppliedToRule": {
+      "classArray": [
+       {
+        "discipline": "GC",
+        "number": "1040",
+        "credits": "4",
+        "term": "202508",
+        "id": "903"
+       }
+      ]
+     }
+    },
+    {
+     "label": "Technical Requirement",
+     "ruleId": "M2",
+     "ruleType": "Incomplete",
+     "percentComplete": "50",
+     "requirement": {
+      "creditsBegin": "6",
+      "courseArray": [
+       {
+        "discipline": "GC",
+        "number": "3000",
+        "numberEnd": "4999"
+       }
+      ],
+      "except": {
+       "courseArray": [
+        {
+         "discipline": "GC",
+         "number": "3610"
+        },
+        {
+         "discipline": "GC",
+         "number": "3700",
+         "numberEnd": "3799"
+        }
+       ]
+      }
+     },
+     "classesAppliedToRule": {
+      "classArray": [
+       {
+        "discipline": "GC",
+        "number": "4070",
+        "credits": "3",
+        "term": "202601",
+        "id": "904"
+       }
+      ]
+     }
+    },
+    {
+     "label": "Upper-Level Elective",
+     "ruleId": "M3",
+     "ruleType": "Course",
+     "percentComplete": "100",
+     "requirement": {
+      "creditsBegin": "6",
+      "courseArray": [
+       {
+        "discipline": "@",
+        "number": "3000",
+        "numberEnd": "4999"
+       }
+      ],
+      "except": {
+       "courseArray": [
+        {
+         "discipline": "AGRB",
+         "number": "@"
+        }
+       ]
+      }
+     },
+     "classesAppliedToRule": {
+      "classArray": [
+       {
+        "discipline": "MKT",
+        "number": "3010",
+        "credits": "3",
+        "term": "202601",
+        "id": "905"
+       },
+       {
+        "discipline": "COMM",
+        "number": "3080",
+        "credits": "3",
+        "term": "202601",
+        "id": "902"
+       }
+      ]
+     }
+    },
+    {
+     "label": "Choose one: Capstone A or Capstone B",
+     "ruleId": "M4",
+     "ruleType": "Group",
+     "percentComplete": "100",
+     "requirement": {
+      "numberOfGroups": "1",
+      "numberOfRules": "2"
+     },
+     "ruleArray": [
+      {
+       "label": "Capstone A: GC 4400 and GC 4410",
+       "ruleId": "M4a",
+       "ruleType": "Subset",
+       "percentComplete": "0",
+       "requirement": {
+        "classesBegin": "2",
+        "courseArray": [
+         {
+          "discipline": "GC",
+          "number": "4400"
+         },
+         {
+          "discipline": "GC",
+          "number": "4410"
+         }
+        ]
+       }
+      },
+      {
+       "label": "Capstone B: GC 4800",
+       "ruleId": "M4b",
+       "ruleType": "Subset",
+       "percentComplete": "100",
+       "requirement": {
+        "classesBegin": "1",
+        "courseArray": [
+         {
+          "discipline": "GC",
+          "number": "4800"
+         }
+        ]
+       },
+       "classesAppliedToRule": {
+        "classArray": [
+         {
+          "discipline": "GC",
+          "number": "4800",
+          "credits": "3",
+          "term": "202601",
+          "id": "906"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "requirementId": "RA900003",
+   "requirementType": "MINOR",
+   "requirementValue": "ENTR",
+   "title": "Minor in Entrepreneurship",
+   "catalogYear": "202510",
+   "percentComplete": "67",
+   "header": {
+    "qualifierArray": [
+     {
+      "name": "NONEXCLUSIVE",
+      "text": "ShareWith (OTHER = HONORS)"
+     }
+    ]
+   },
+   "ruleArray": [
+    {
+     "label": "Entrepreneurship Electives",
+     "ruleId": "N1",
+     "ruleType": "Course",
+     "percentComplete": "100",
+     "requirement": {
+      "creditsBegin": "6",
+      "courseArray": [
+       {
+        "discipline": "MGT",
+        "number": "3100"
+       },
+       {
+        "discipline": "GC",
+        "number": "4070"
+       },
+       {
+        "discipline": "MKT",
+        "number": "4200"
+       }
+      ]
+     },
+     "classesAppliedToRule": {
+      "classArray": [
+       {
+        "discipline": "MGT",
+        "number": "3100",
+        "credits": "3",
+        "term": "202601",
+        "id": "908"
+       },
+       {
+        "discipline": "GC",
+        "number": "4070",
+        "credits": "3",
+        "term": "202601",
+        "id": "904"
+       }
+      ]
+     }
+    },
+    {
+     "label": "Global Perspective",
+     "ruleId": "N2",
+     "ruleType": "Course",
+     "percentComplete": "100",
+     "requirement": {
+      "creditsBegin": "3",
+      "courseArray": [
+       {
+        "discipline": "HIST",
+        "number": "1720"
+       },
+       {
+        "discipline": "@",
+        "number": "3000",
+        "numberEnd": "3999",
+        "withArray": [
+         {
+          "code": "ATTRIBUTE",
+          "operator": "=",
+          "connector": "",
+          "valueList": [
+           "GLCH"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "classesAppliedToRule": {
+      "classArray": [
+       {
+        "discipline": "HIST",
+        "number": "1720",
+        "credits": "3",
+        "term": "202508",
+        "id": "907"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "classInformation": {
+  "classArray": [
+   {
+    "discipline": "ENGL",
+    "number": "2120",
+    "credits": "3",
+    "term": "202508",
+    "id": "901",
+    "termLiteral": "Fall 2025",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C",
+    "attributeArray": [
+     {
+      "code": "ATTRIBUTE",
+      "value": "LIT"
+     }
+    ]
+   },
+   {
+    "discipline": "COMM",
+    "number": "3080",
+    "credits": "3",
+    "term": "202601",
+    "id": "902",
+    "termLiteral": "Spring 2026",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C",
+    "attributeArray": [
+     {
+      "code": "ATTRIBUTE",
+      "value": "GLCH"
+     }
+    ]
+   },
+   {
+    "discipline": "GC",
+    "number": "1040",
+    "credits": "4",
+    "term": "202508",
+    "id": "903",
+    "termLiteral": "Fall 2025",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C"
+   },
+   {
+    "discipline": "GC",
+    "number": "4070",
+    "credits": "3",
+    "term": "202601",
+    "id": "904",
+    "termLiteral": "Spring 2026",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C"
+   },
+   {
+    "discipline": "MKT",
+    "number": "3010",
+    "credits": "3",
+    "term": "202601",
+    "id": "905",
+    "termLiteral": "Spring 2026",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C"
+   },
+   {
+    "discipline": "GC",
+    "number": "4800",
+    "credits": "3",
+    "term": "202601",
+    "id": "906",
+    "termLiteral": "Spring 2026",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C"
+   },
+   {
+    "discipline": "HIST",
+    "number": "1720",
+    "credits": "3",
+    "term": "202508",
+    "id": "907",
+    "termLiteral": "Fall 2025",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C",
+    "attributeArray": [
+     {
+      "code": "ATTRIBUTE",
+      "value": "GLCH"
+     },
+     {
+      "code": "ATTRIBUTE",
+      "value": "NONL"
+     }
+    ]
+   },
+   {
+    "discipline": "MGT",
+    "number": "3100",
+    "credits": "3",
+    "term": "202601",
+    "id": "908",
+    "termLiteral": "Spring 2026",
+    "courseTitle": "Synthetic title",
+    "recordType": "C",
+    "status": "A",
+    "inProgress": "N",
+    "preregistered": "N",
+    "transfer": "C"
+   }
+  ]
+ },
+ "fallThrough": {
+  "classArray": []
+ }
+}

@@ -1,0 +1,111 @@
+{
+  "schema": "dw-audit-safe-v1",
+  "auditHeader": { "auditType": "AA", "whatIf": "N", "inProgress": "Y" },
+  "degreeInformation": {
+    "degreeDataArray": [
+      { "degree": "BS", "school": "UG", "catalogYear": "202510", "catalogYearLit": "2025-2026", "degreeLiteral": "Bachelor of Science", "studentLevel": "UG" }
+    ],
+    "goalArray": [
+      { "code": "COLLEGE", "value": "BS", "valueLiteral": "College of Business", "catalogYear": "202510" },
+      { "code": "MAJOR", "value": "GC", "valueLiteral": "Graphic Communications", "catalogYear": "202510" },
+      { "code": "MINOR", "value": "ENTR", "valueLiteral": "Entrepreneurship", "catalogYear": "202510" }
+    ]
+  },
+  "blockArray": [
+    {
+      "requirementId": "RA1", "requirementType": "DEGREE", "requirementValue": "BS", "title": "Bachelor of Science Degree",
+      "percentComplete": "60", "catalogYear": "202510", "degree": "BS", "classesApplied": "20", "creditsApplied": "72",
+      "header": { "qualifierArray": [{ "name": "MAXCREDIT", "credits": "12" }, { "name": "MAXCREDIT", "credits": "6" }, { "name": "CLASSESCREDITS", "credits": "120" }] },
+      "ruleArray": [
+        { "label": "English Composition (3 Cr)", "ruleId": "D1", "ruleType": "Course", "percentComplete": "100",
+          "requirement": { "classesBegin": "1", "courseArray": [{ "discipline": "ENGL", "number": "1030" }] },
+          "classesAppliedToRule": { "classArray": [{ "discipline": "ENGL", "number": "1030", "credits": "3", "id": "1", "term": "202508" }] } },
+        { "label": "MAJOR REQUIREMENTS", "ruleId": "D2", "ruleType": "Block", "percentComplete": "50",
+          "requirement": { "type": "MAJOR", "value": "GC" } },
+        { "label": "MINOR REQUIREMENTS", "ruleId": "D3", "ruleType": "Block", "percentComplete": "20",
+          "requirement": { "type": "MINOR", "value": "ENTR" } },
+        { "label": "SC REACH ACT REQUIREMENT", "ruleId": "D4", "ruleType": "Blocktype", "ifElsePart": "IfPart", "percentComplete": "50",
+          "requirement": { "type": "OTHER", "value": "REACH" } },
+        { "label": "Orphan Block", "ruleId": "D5", "ruleType": "Block", "percentComplete": "0",
+          "requirement": { "type": "OTHER", "value": "NOSUCH" } }
+      ]
+    },
+    {
+      "requirementId": "RA2", "requirementType": "MAJOR", "requirementValue": "GC", "title": "Major in Graphic Communications",
+      "percentComplete": "70", "catalogYear": "202510", "classesApplied": "10", "creditsApplied": "30",
+      "header": { "qualifierArray": [] },
+      "ruleArray": [
+        { "label": "Orientation (1 Cr)", "ruleId": "M1", "ruleType": "Course", "percentComplete": "100",
+          "requirement": { "classesBegin": "1", "courseArray": [{ "discipline": "GC", "number": "1010" }] },
+          "classesAppliedToRule": { "classArray": [{ "discipline": "GC", "number": "1010", "credits": "1", "id": "2", "term": "202608" }] } },
+        { "label": "Capstone (3 Cr)", "ruleId": "M2", "ruleType": "Course", "percentComplete": "0",
+          "requirement": { "classesBegin": "1", "courseArray": [{ "discipline": "GC", "number": "4070" }, { "discipline": "GC", "number": "4100" }] },
+          "advice": { "classes": "1", "connector": ", ", "courseArray": [{ "discipline": "GC", "number": "4070" }, { "discipline": "GC", "number": "4100" }] } },
+        { "label": "GC Elective (3 Cr)", "ruleId": "M3", "ruleType": "Course", "percentComplete": "0",
+          "advice": { "credits": "3", "courseArray": [{ "discipline": "GC", "number": "4000", "numberEnd": "4999" }] } },
+        { "label": "GENERAL EDUCATION - Natural Science with Lab (4 Cr)", "ruleId": "M4", "ruleType": "Course", "percentComplete": "0",
+          "advice": { "classes": "1", "courseArray": [{ "discipline": "@", "number": "@",
+            "withArray": [{ "code": "ATTRIBUTE", "operator": "=", "connector": "AND", "valueList": ["GLCH"] },
+                          { "code": "DWRESIDENT", "operator": "=", "connector": "", "valueList": ["Y"] }] }] } },
+        { "label": "Print Lab (3 Cr)", "ruleId": "M5", "ruleType": "Course", "ifElsePart": "ElsePart", "percentComplete": "0",
+          "advice": { "classes": "1", "courseArray": [{ "discipline": "GC", "number": "3460" }] } },
+        { "label": "Choose from the following (6 Cr)", "ruleId": "M6", "ruleType": "Group", "percentComplete": "50",
+          "requirement": { "numberOfGroups": "2", "numberOfRules": "3" },
+          "ruleArray": [
+            { "label": "Packaging (3 Cr)", "ruleId": "M6a", "ruleType": "Course", "percentComplete": "100",
+              "classesAppliedToRule": { "classArray": [{ "discipline": "GC", "number": "2400", "credits": "3", "id": "3", "term": "202601" }] } },
+            { "label": "Color (3 Cr)", "ruleId": "M6b", "ruleType": "Course", "percentComplete": "0",
+              "advice": { "classes": "1", "courseArray": [{ "discipline": "GC", "number": "3400" }] } }
+          ] },
+        { "label": "Electives (6 Cr)", "ruleId": "M7", "ruleType": "Subset", "percentComplete": "50",
+          "ruleArray": [
+            { "label": "Free Elective (3 Cr)", "ruleId": "M7a", "ruleType": "Course", "percentComplete": "100",
+              "classesAppliedToRule": { "classArray": [{ "discipline": "ART", "number": "1010", "credits": "3", "id": "4", "term": "202601" }] } },
+            { "label": "Business Elective (3 Cr)", "ruleId": "M7b", "ruleType": "Course", "percentComplete": "0",
+              "advice": { "credits": "3", "courseArray": [{ "discipline": "MGT", "number": "2010" }, { "discipline": "MGT", "number": "3000", "numberEnd": "3999" }, { "discipline": "MKTG", "number": "3000" }] } }
+          ] },
+        { "label": "Emphasis Choice", "ruleId": "M8", "ruleType": "Course", "percentComplete": "0",
+          "advice": { "titleList": ["Select an approved emphasis course with your advisor"] } },
+        { "label": "Portfolio Review", "ruleId": "M9", "ruleType": "Incomplete", "percentComplete": "0",
+          "proxyAdvice": { "textList": ["Submit the portfolio in the final semester"] } }
+      ]
+    },
+    {
+      "requirementId": "RA3", "requirementType": "MINOR", "requirementValue": "ENTR", "title": "Minor in Entrepreneurship",
+      "percentComplete": "20", "catalogYear": "202510",
+      "header": { "qualifierArray": [] },
+      "ruleArray": [
+        { "label": "Foundations (3 Cr)", "ruleId": "N1", "ruleType": "Course", "percentComplete": "100",
+          "classesAppliedToRule": { "classArray": [{ "discipline": "GC", "number": "3000", "credits": "3", "id": "5", "term": "202608" }] } },
+        { "label": "Venture Course (3 Cr)", "ruleId": "N2", "ruleType": "Course", "percentComplete": "0",
+          "advice": { "classes": "1", "courseArray": [{ "discipline": "ENTR", "number": "3000" }] } }
+      ]
+    },
+    {
+      "requirementId": "RA4", "requirementType": "OTHER", "requirementValue": "REACH", "title": "SC REACH ACT REQUIREMENT",
+      "percentComplete": "0", "header": { "qualifierArray": [] },
+      "ruleArray": [
+        { "label": "SC REACH ACT REQUIREMENT", "ruleId": "O1", "ruleType": "Course", "percentComplete": "0",
+          "advice": { "credits": "3", "courseArray": [{ "discipline": "HIST", "number": "1010" }, { "discipline": "POSC", "number": "1010" }, { "discipline": "POSC", "number": "1030" }] } }
+      ]
+    },
+    {
+      "requirementId": "RA5", "requirementType": "OTHER", "requirementValue": "GENED", "title": "General Education",
+      "percentComplete": "100", "header": { "qualifierArray": [] }, "ruleArray": []
+    }
+  ],
+  "classInformation": {
+    "classArray": [
+      { "id": "1", "discipline": "ENGL", "number": "1030", "credits": "3", "term": "202508", "termLiteral": "Fall 2025", "courseTitle": "Composition and Rhetoric", "inProgress": "N", "preregistered": "N", "transfer": "T" },
+      { "id": "2", "discipline": "GC", "number": "1010", "credits": "1", "term": "202608", "termLiteral": "Fall 2026", "courseTitle": "Orientation", "inProgress": "Y", "preregistered": "N" },
+      { "id": "3", "discipline": "GC", "number": "2400", "credits": "3", "term": "202601", "termLiteral": "Spring 2026", "courseTitle": "Packaging", "inProgress": "N", "preregistered": "N" },
+      { "id": "4", "discipline": "ART", "number": "1010", "credits": "3", "term": "202601", "termLiteral": "Spring 2026", "courseTitle": "Art Studio (pass/fail)", "inProgress": "N", "preregistered": "N", "attributeArray": [{ "code": "ATTRIBUTE", "value": "PF" }] },
+      { "id": "5", "discipline": "GC", "number": "3000", "credits": "3", "term": "202608", "termLiteral": "Fall 2026", "courseTitle": "Foundations", "inProgress": "N", "preregistered": "Y" },
+      { "id": "6", "discipline": "BIOL", "number": "1000", "credits": "3", "term": "202508", "termLiteral": "Fall 2025", "courseTitle": "Biology", "inProgress": "N", "preregistered": "N" },
+      { "id": "7", "discipline": "GC", "number": "1050", "credits": "2", "term": "202601", "termLiteral": "Spring 2026", "courseTitle": "Digital Graphics II", "inProgress": "N", "preregistered": "N", "x": { "substitutes": "GC 1020" } }
+    ]
+  },
+  "fallThrough": {
+    "classArray": [{ "discipline": "BIOL", "number": "1000", "credits": "3", "id": "6", "term": "202508" }]
+  }
+}

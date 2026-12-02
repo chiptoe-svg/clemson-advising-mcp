@@ -1,0 +1,131 @@
+{
+  "auditHeader": {
+    "auditId": "AUDIT-PLANTED-1", "studentId": "C00000001", "auditType": "AA",
+    "studentName": "Testy McTestface", "studentEmail": "test@example.invalid",
+    "freezeType": "FZ", "freezeTypeDescription": "Planted freeze", "freezeDate": "20250101",
+    "freezeUserName": "FREEZER", "auditDescription": "Planted description",
+    "dateYear": "2026", "dateMonth": "11", "dateDay": "06", "timeHour": "09", "timeMinute": "30",
+    "studentSystemGpa": "3.141", "degreeworksGpa": "2.718", "percentComplete": 55,
+    "version": "9", "inProgress": "Y", "whatIf": "N",
+    "residentApplied": "60", "residentAppliedInProgress": "12", "transferApplied": "9",
+    "examAppliedCredits": "3", "residentOverTheLimit": "0", "residentOverTheLimitInProgress": "0",
+    "transferOverTheLimit": "0", "examOverTheLimit": "0"
+  },
+  "degreeInformation": {
+    "degreeDataArray": [
+      { "degree": "BS", "school": "UG", "catalogYear": "202510", "activeTerm": "202608", "studentLevel": "UG",
+        "degreeTerm": "202608", "studentSystemCumulativeGpa": "3.141", "studentSystemCumulativeCredits": "88",
+        "degreeSource": "BANNER", "degreeLiteral": "Bachelor of Science", "schoolLiteral": "Undergraduate",
+        "studentLevelLiteral": "Undergraduate", "catalogYearLit": "2025-2026", "activeTermLiteral": "Fall 2026" }
+    ],
+    "goalArray": [
+      { "value": "BS", "catalogYear": "202510", "code": "COLLEGE", "valueLiteral": "College of Business" },
+      { "value": "MKTG", "catalogYear": "202510", "code": "MAJOR", "valueLiteral": "Marketing", "attachCode": "X", "attachValue": "Y" },
+      { "value": "STAT", "catalogYear": "202510", "code": "MINOR", "valueLiteral": "Statistics" },
+      { "value": "PRG1", "catalogYear": "202510", "code": "PROGRAM", "valueLiteral": "Planted Program" },
+      { "value": "CNC1", "catalogYear": "202510", "code": "CONC", "valueLiteral": "Planted Concentration" },
+      { "value": "OTHR", "catalogYear": "202510", "code": "LEVEL", "valueLiteral": "Dropped unlisted code" },
+      { "value": "ADV1", "code": "ADVISOR", "valueLiteral": "Advisor Fakename", "advisorName": "Advisor Fakename", "advisorEmail": "advisor@example.invalid" }
+    ]
+  },
+  "newEllucianThing": { "secret": "UNKNOWN-TOPLEVEL" },
+  "blockArray": [
+    {
+      "requirementId": "RA000001", "requirementType": "DEGREE", "requirementValue": "BS", "title": "Bachelor of Science",
+      "percentComplete": 55, "catalogYearStart": "2025", "catalogYearStop": "2026", "catalogYear": "202510", "catalogYearLit": "2025-2026",
+      "degree": "BS", "gpa": "3.141", "classesApplied": "30", "creditsApplied": 90, "gpaGradePoints": "280.0", "gpaCredits": "90", "major1": "MKTG",
+      "header": {
+        "qualifierArray": [
+          { "nodeId": "1", "nodeType": "1", "classesApplied": "1", "creditsApplied": "1", "name": "MAXCREDIT", "credits": "120", "text": "Planted qualifier text", "subTextList": ["PLANTED SUBTEXT"], "classes": "40", "label": "L", "labelTag": "T", "satisfied": "N", "needed": "30", "applied": "90", "code": "C", "value": "V", "justAdded": "N", "ECA-Overall": { "credits": "3", "text": "PLANTED ECA" }, "creditsAppliedTowardsDegree": { "credits": "90", "text": "x" }, "pseudo": "N" },
+          { "nodeId": "2", "name": "HEADERTAG", "text": "PLANTED HEADERTAG" }
+        ],
+        "advice": { "textArray": [ { "nodeId": "9", "lineList": ["PLANTED BLOCK ADVICE"] } ] },
+        "remark": { "textList": ["PLANTED REMARK"] }
+      },
+      "ruleArray": [
+        { "label": "Writing (3 Cr)", "labelTag": "WRT", "percentComplete": "100", "ruleId": "R1", "nodeId": "10", "nodeType": "4", "indentLevel": "1",
+          "lastRuleInGroup": "N", "inProgressIncomplete": "N", "ruleType": "Course", "classesApplied": "1", "creditsApplied": "3",
+          "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "ENGL", "number": "1030", "nodeId": "11", "newDiscipline": "N", "hideFromAdvice": "N" } ],
+            "qualifierArray": [ { "nodeId": "12", "nodeType": "5", "name": "MAXPERDISC", "text": "PLANTED QUAL TEXT", "applied": "1", "credits": "3", "subTextList": ["PLANTED"] } ] },
+          "remark": { "textList": ["PLANTED REMARK"] },
+          "ruleTagArray": [ { "name": "PLANTEDTAG", "value": "PLANTEDTAGVAL" } ],
+          "classesAppliedToRule": { "classArray": [ { "discipline": "ENGL", "number": "1030", "credits": "3", "letterGrade": "Q+", "id": "101", "term": "202508" } ] },
+          "newUnknownRuleField": "UNKNOWN-RULE-FIELD"
+        },
+        { "label": "Choose from the following (6 Cr)", "percentComplete": "50", "ruleId": "R2", "nodeId": "20", "indentLevel": "1", "lastRuleInGroup": "Y",
+          "ruleType": "Group", "ifElsePart": "IfPart",
+          "requirement": { "numberOfGroups": "2", "numberOfRules": "3", "classCreditOperator": "OR" },
+          "ruleArray": [
+            { "label": "Restricted Elective (3 Cr)", "percentComplete": "99.999999", "ruleId": "R2a", "nodeId": "21", "indentLevel": "2", "ruleType": "Subset",
+              "requirement": { "creditsBegin": "3", "courseArray": [
+                { "discipline": "MKT", "number": "3000", "numberEnd": "4999", "nodeId": "22", "hideFromAdvice": "N",
+                  "withArray": [ { "hideFromAdvice": "N", "code": "ATTRIBUTE", "operator": "=", "connector": "AND", "valueList": ["GLCH", "NSWL"] },
+                                { "code": "DWRESIDENT", "operator": "=", "connector": "", "valueList": ["Y"] } ] },
+                { "discipline": "@", "number": "@", "nodeId": "23" } ] },
+              "advice": { "credits": "3", "connector": ", ", "courseArray": [
+                { "discipline": "MKT", "number": "3000", "numberEnd": "4999", "title": "Planted Title", "credits": "3", "newDiscipline": "N", "prerequisiteExists": "N", "crossListed": "N", "creditsHigh": "4", "creditsSuggested": "3", "creditsIndicator": "X", "withAdvice": "X",
+                  "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "connector": "", "valueList": ["LIT"] } ] } ] },
+              "proxyAdvice": { "textList": ["Proxy advice text"] }, "proxyAdviceExists": "Y",
+              "remark": { "textList": ["PLANTED REMARK"] },
+              "classesAppliedToRule": [ { "discipline": "MKT", "number": "3100", "credits": "3", "letterGrade": "Q+", "id": "102", "term": "202601" } ]
+            },
+            { "label": "Capstone (3 Cr)", "percentComplete": "0", "ruleId": "R2b", "nodeId": "24", "indentLevel": "2", "ruleType": "Incomplete", "ifElsePart": "ElsePart",
+              "advice": { "titleList": ["Take the capstone"] } }
+          ]
+        },
+        { "label": "Major block", "ruleId": "R3", "nodeId": "30", "ruleType": "Block", "percentComplete": "50",
+          "requirement": { "numBlocks": "1", "type": "MAJOR", "value": "MKTG" } },
+        { "label": "Minor block", "ruleId": "R4", "nodeId": "31", "ruleType": "Blocktype", "percentComplete": "0",
+          "requirement": { "numBlocktypes": "1", "type": "MINOR", "value": "STAT" },
+          "advice": { "classes": "2" } }
+      ]
+    },
+    {
+      "requirementId": "RA000002", "requirementType": "MAJOR", "requirementValue": "MKTG", "title": "Marketing", "percentComplete": "40",
+      "catalogYear": "202510", "degree": "BS", "gpa": "3.141", "classesApplied": "8", "creditsApplied": "24",
+      "header": { "qualifierArray": [ { "name": "CLASSESCREDITS", "credits": "45", "classes": "15", "text": "PLANTED" } ], "remark": { "textList": ["PLANTED REMARK"] } },
+      "ruleArray": [
+        { "label": "Marketing Core (12 Cr)", "ruleId": "R5", "nodeId": "40", "ruleType": "Complete", "percentComplete": "75", "classesApplied": "3", "creditsApplied": "9",
+          "classesAppliedToRule": { "classArray": [ { "discipline": "MKT", "number": "3010", "credits": "3", "letterGrade": "Q+", "id": "103", "term": "202602" } ] } }
+      ]
+    },
+    {
+      "requirementId": "RA000003", "requirementType": "MINOR", "requirementValue": "STAT", "title": "Statistics", "percentComplete": "10",
+      "catalogYear": "202510", "classesApplied": "1", "creditsApplied": "3",
+      "ruleArray": [ { "label": "Stat Intro (3 Cr)", "ruleId": "R6", "nodeId": "50", "ruleType": "Course", "percentComplete": "100" } ]
+    }
+  ],
+  "classInformation": {
+    "classArray": [
+      { "discipline": "ENGL", "number": "1030", "credits": "3", "letterGrade": "Q+", "id": "101", "term": "202508", "courseTitle": "Composition",
+        "termLiteral": "Fall 2025", "termLiteralLong": "Fall Semester 2025", "recordType": "C", "recordSequence": "1", "classErrorNumber": "0", "status": "A",
+        "studentSystemCredits": "3", "forceInsufficient": "N", "inProgress": "N", "preregistered": "N", "passfail": "N", "passed": "Y",
+        "gradePoints": "12.0", "numericGrade": "4.0", "gpaGradePoints": "12.0", "gpaCredits": "3", "section": "001", "school": "UG", "gradeType": "T",
+        "transfer": "C", "attributeArray": [ { "code": "ATTRIBUTE", "value": "GLCH" } ], "locArray": [ { "requirementId": "RA000001", "nodeLocation": "PLANTEDLOC" } ] },
+      { "discipline": "TRN", "number": "1000", "credits": "3", "letterGrade": "T", "id": "104", "term": "202401", "courseTitle": "Transfer Course",
+        "termLiteral": "Spring 2024", "status": "A", "forceInsufficient": "N", "inProgress": "N", "preregistered": "N", "transfer": "T",
+        "transferCode": "TC", "transferType": "TT", "transferCourse": "PLANTEDXFERCOURSE", "transferSchool": "Fake Community College", "transferSchoolId": "FCC1",
+        "transferTitle": "Planted Transfer Title", "transferGrade": "A", "transferCredits": "3", "withData": "PLANTEDWITHDATA" },
+      { "discipline": "PE", "number": "1010", "credits": "1", "letterGrade": "P", "id": "105", "term": "202502", "courseTitle": "Pass Fail Course",
+        "termLiteral": "Spring 2025", "status": "A", "forceInsufficient": "N", "inProgress": "N", "preregistered": "N", "passfail": "Y", "passed": "N", "gradeType": "P", "transfer": "C" },
+      { "discipline": "MKT", "number": "4000", "credits": "3", "letterGrade": "", "id": "106", "term": "202608", "courseTitle": "In Progress Course",
+        "termLiteral": "Fall 2026", "status": "A", "forceInsufficient": "N", "inProgress": "Y", "preregistered": "N", "transfer": "C" },
+      { "discipline": "MKT", "number": "4100", "credits": "3", "letterGrade": "", "id": "107", "term": "202701", "courseTitle": "Preregistered Course",
+        "termLiteral": "Spring 2027", "status": "A", "forceInsufficient": "N", "inProgress": "N", "preregistered": "Y", "transfer": "C" },
+      { "discipline": "ZWD", "number": "9001", "credits": "3", "letterGrade": "W", "id": "108", "term": "202502", "courseTitle": "Withdrawn Course", "status": "WD", "forceInsufficient": "N" },
+      { "discipline": "ZRI", "number": "9002", "credits": "3", "letterGrade": "F", "id": "109", "term": "202502", "courseTitle": "Reason Insufficient Course", "status": "A", "reasonInsufficient": "F", "forceInsufficient": "N" },
+      { "discipline": "ZFI", "number": "9003", "credits": "3", "letterGrade": "D", "id": "110", "term": "202502", "courseTitle": "Force Insufficient Course", "status": "A", "forceInsufficient": "Y" }
+    ]
+  },
+  "fallThrough": { "classes": "1", "credits": "3", "noncourses": "0",
+    "classArray": [ { "discipline": "ART", "number": "1000", "credits": "3", "letterGrade": "Q+", "id": "111", "term": "202501", "code": "FT" } ] },
+  "overTheLimit": { "classes": "0", "credits": "0" },
+  "insufficient": { "classes": "1", "credits": "3", "classArray": [ { "discipline": "ZRI", "number": "9002", "credits": "3", "letterGrade": "F", "id": "109", "term": "202502", "reasonInsufficient": "F", "gpaGradePoints": "0", "gpaCredits": "3" } ] },
+  "inProgress": { "classes": "1", "credits": "3", "classArray": [ { "discipline": "MKT", "number": "4000", "credits": "3", "letterGrade": "", "id": "106", "term": "202608" } ] },
+  "fitList": { "classArray": [ { "discipline": "ENGL", "number": "1030", "locArray": [ { "requirementId": "PLANTEDFIT" } ] } ] },
+  "splitCredits": { "classes": "0", "credits": "0" },
+  "exceptionList": { "PLANTEDEXC": "x" },
+  "notes": {},
+  "flags": { "cfg020DAP14": "Y", "cfg020TIEBREAK": "N" }
+}

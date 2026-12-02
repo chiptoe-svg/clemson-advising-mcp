@@ -208,6 +208,12 @@ function collect(dwRules: Obj[]): DwRule[] {
   });
 }
 
+/** The course rules of one Degree Works audit (What-If or a student's),
+ *  read from blockArray only. */
+export function rulesFromAudit(audit: unknown): DwRule[] {
+  return collect(list(obj(audit).blockArray));
+}
+
 const cache = new Map<string, { mtimeMs: number; rules: DwRule[] }>();
 
 /** Degree Works' course rules for a program and catalog year, or null when
@@ -225,8 +231,7 @@ export function loadDwRules(
   const mtimeMs = fs.statSync(hit.file).mtimeMs;
   const cached = cache.get(hit.file);
   if (cached && cached.mtimeMs === mtimeMs) return cached.rules;
-  const audit = JSON.parse(fs.readFileSync(hit.file, "utf8")) as Obj;
-  const rules = collect(list(audit.blockArray));
+  const rules = rulesFromAudit(JSON.parse(fs.readFileSync(hit.file, "utf8")));
   cache.set(hit.file, { mtimeMs, rules });
   return rules;
 }

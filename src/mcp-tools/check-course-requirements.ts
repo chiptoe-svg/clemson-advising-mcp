@@ -72,8 +72,10 @@ export const checkCourseRequirements: McpToolDefinition = {
       "requirement it can count for, with need + unit (1 class vs 3 credits " +
       "are not the same) and whether it may also count elsewhere (shared). " +
       "verdict yes = it can count; maybe = the data cannot decide (the reason " +
-      "says why — e.g. a gen-ed tag no source shows; a program substitution " +
-      "could still allow it); no = the rule excludes it by name. Say 'can " +
+      "says why); no = the rule excludes it by name. if_substituted names " +
+      "gen-ed requirements the course lacks the tag for — only a program " +
+      "substitution could make it count there; mention them only if asked. " +
+      "Say 'can " +
       "count for': Degree Works places a class once per audit, and the " +
       "student's own audit is the final word. Cite each answer with its " +
       "sources.catalog link as one short word, e.g. [catalog](url) — never a " +
@@ -187,10 +189,25 @@ export const checkCourseRequirements: McpToolDefinition = {
               genEdLists: facts.genEdLists,
             }
           : { tags: null, tagSource: null, genEdLists: facts.genEdLists };
+      // A gen-ed "maybe" (the course lacks the tag; only a program
+      // substitution could make it count) would otherwise sit on every
+      // course for every gen-ed rule (smoke test 2026-12-02: 4,058 of 4,085
+      // catalog courses for Literature). Kept, never "no" (Chip), but apart.
+      const ifSubstituted: string[] = [];
       const countsFor = rules.flatMap((r) => {
         const v = matchCourse(r, code, f);
         if (!v) return [];
         const opt = v.option === undefined ? undefined : r.options[v.option];
+        // Only when the course's tags are known: with none at all the maybe
+        // is a real unknown and stays in counts_for.
+        if (
+          v.verdict === "maybe" &&
+          opt?.attributes.length &&
+          f.tags !== null
+        ) {
+          ifSubstituted.push(r.label);
+          return [];
+        }
         const catalog = opt?.attributes.length ? genEd : facts.programUrl;
         return [
           {
@@ -219,6 +236,7 @@ export const checkCourseRequirements: McpToolDefinition = {
             : "catalog list",
         ...(facts.courseUrls[code] ? { catalog: facts.courseUrls[code] } : {}),
         counts_for: countsFor,
+        ...(ifSubstituted.length ? { if_substituted: ifSubstituted } : {}),
       };
     });
     return okJson({
@@ -228,7 +246,7 @@ export const checkCourseRequirements: McpToolDefinition = {
       _note:
         "can count for = Degree Works' rule admits the course; the student's " +
         "audit places it. An empty counts_for means no requirement of this " +
-        "program admits it.",
+        "program admits it without a substitution.",
     });
   },
 };
