@@ -180,3 +180,10 @@ test("limit is clamped to 30", async () => {
   assert.equal(b.limit, 30);
   assert.equal(b.courses.length, 14);
 });
+
+test("total_matched counts every fitting section, not only those shown", async () => {
+  const b = await ask();
+  // ENGL 2120 20 + SPAN 3040 1 + GC 4070 1, of which 5 + 1 + 1 are shown.
+  assert.equal(b.total_matched, 22);
+  assert.equal(b.sections.length, 7);
+});

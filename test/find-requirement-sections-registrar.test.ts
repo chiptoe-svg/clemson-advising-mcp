@@ -235,3 +235,16 @@ test("the other option of the same shared Subset is not 'counts twice'", async (
   const b = await ok("21-1");
   assert.equal("also_counts_for" in entry(b, "HIST 3210"), false);
 });
+
+// --- final review fixes ------------------------------------------------------
+test("a Degree Works requirement with an unmatched subject says so and echoes it", async () => {
+  const b = await ok("Arts and Humanities (Literature)", { subjects: ["ZZZ"] });
+  assert.match(b.note, /No course of this requirement is in ZZZ/);
+  assert.deepEqual(b.applied_constraints.subjects, ["ZZZ"]);
+});
+
+test("an open rule names the courses it excludes", async () => {
+  const b = await ok("Required Electives");
+  assert.match(b.accepts, /except MGT 2010, FIN 3060/);
+  assert.doesNotMatch(b.next, /^Any such course counts/);
+});

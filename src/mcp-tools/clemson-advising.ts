@@ -498,6 +498,7 @@ export function makeFindRequirementSections(
         const resolvedYear =
           catalogYear ?? getCatalogYearLabelForProgram(schedDb, programId);
 
+        if (subjects.length > 0) appliedConstraints.subjects = subjects;
         let rule = getRequirementRule(schedDb, programId, requirement);
         // Not a catalog slot: try the program's Degree Works requirements
         // (2026-12-02) — "Arts and Humanities (Literature)", an id, a group.
@@ -524,8 +525,11 @@ export function makeFindRequirementSections(
               open_rule: true,
               accepts: found.accepts,
               next:
-                'Any such course counts. Name subjects (e.g. subjects: ["ENGL"]) ' +
-                "to see sections; days or times alone are not enough to list them.",
+                (found.hasExcept
+                  ? "A course in that range counts unless it is one of the exceptions named. "
+                  : "Any such course counts. ") +
+                'Name subjects (e.g. subjects: ["ENGL"]) to see sections; days ' +
+                "or times alone are not enough to list them.",
               _source: "Clemson Degree Works rules (What-If export)",
             });
           if (found.kind === "found") {
@@ -605,9 +609,11 @@ export function makeFindRequirementSections(
               : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
             ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
-              "This requirement rule has no explicit course list — it may be " +
-              "satisfied by a declared minor or a broad course category. " +
-              "Use get-requirement-rules for the full raw_text.",
+              subjects.length > 0
+                ? `No course of this requirement is in ${subjects.join(", ")}.`
+                : "This requirement rule has no explicit course list — it may be " +
+                  "satisfied by a declared minor or a broad course category. " +
+                  "Use get-requirement-rules for the full raw_text.",
           });
         }
 
@@ -628,7 +634,6 @@ export function makeFindRequirementSections(
                 ),
               )
             : rule.explicit_courses;
-        if (subjects.length > 0) appliedConstraints.subjects = subjects;
         const merged: EngineSection[] = [];
         const unparseableCourses: string[] = [];
         // One entry per course with at least one fitting section (Chip,
@@ -786,7 +791,11 @@ export function makeFindRequirementSections(
           catalog_year: resolvedYear,
           requirement,
           total_credits_required: rule.total_credits,
-          total_matched: sections.length,
+          // Every fitting section, including those of busy courses not shown.
+          total_matched: courseEntries.reduce(
+            (n, c) => n + c.sections_total,
+            0,
+          ),
           courses: page.map((c) => ({
             course: c.course,
             prereq: c.prereq,

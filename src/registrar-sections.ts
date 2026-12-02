@@ -57,12 +57,22 @@ export function isOpenRule(rule: DwRule): boolean {
   );
 }
 
+// Final review: Management's Required Electives excludes 13 courses, so
+// "any course" alone would be wrong. The exclusions are named.
 const describeOpen = (rule: DwRule) =>
   rule.options
     .map((o) =>
       o.number === "@" ? "any course" : `any course ${o.number}–${o.numberEnd}`,
     )
-    .join(", or ");
+    .join(", or ") +
+  (rule.except.length
+    ? ` — except ${rule.except
+        .map(
+          (e) =>
+            `${e.subject} ${e.number}${e.numberEnd ? `–${e.numberEnd}` : ""}`,
+        )
+        .join(", ")}`
+    : "");
 
 /**
  * Other requirements of the program `course` can also count for while it
@@ -97,7 +107,7 @@ export function alsoCountsFor(
 
 export type RegistrarLookup =
   | { kind: "none"; labels: string[] }
-  | { kind: "open"; label: string; accepts: string }
+  | { kind: "open"; label: string; accepts: string; hasExcept: boolean }
   | { kind: "error"; message: string }
   | {
       kind: "found";
@@ -148,6 +158,7 @@ export function registrarRequirementCourses(
       kind: "open",
       label: head,
       accepts: matched.map(describeOpen).join("; or "),
+      hasExcept: matched.some((r) => r.except.length > 0),
     };
 
   const offered = (
