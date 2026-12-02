@@ -67,6 +67,17 @@ interface CourseRow {
 // gc_advisor stores course codes with a space ("GC 3010"); Banner's schedule DB
 // stores subject_course spaceless ("GC3010"). Normalize both sides to spaceless
 // upper-case before any cross-source comparison, or every join silently misses.
+/** An answer's source, truthfully: Degree Works' rules, or (no export
+ *  held) the gen-ed area's Banner tag (final review I4). */
+function registrarSource(
+  from: "degree works" | "banner tags",
+  fetchedAt: string,
+): string {
+  return from === "banner tags"
+    ? `Banner section tags for the gen-ed area (no Degree Works export held) + Banner schedule ${fetchedAt}`
+    : `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${fetchedAt}`;
+}
+
 function normCode(code: string): string {
   return code.replace(/\s+/g, "").toUpperCase();
 }
@@ -594,7 +605,7 @@ export function makeFindRequirementSections(
                 ? ""
                 : ` No Degree Works rules are held for ${programName}` +
                   `${yearLabel ? ` ${yearLabel}` : ""}, so only the catalog's ` +
-                  "slot names and its gen-ed areas (e.g. \"Global Challenges\") work."),
+                  "named requirement slots and the plan's gen-ed slots work."),
           );
         }
 
@@ -621,7 +632,7 @@ export function makeFindRequirementSections(
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
             _source: registrar
-              ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+              ? registrarSource(registrar.rules_from, meta.fetchedAt)
               : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
             ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
@@ -739,7 +750,7 @@ export function makeFindRequirementSections(
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
             _source: registrar
-              ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+              ? registrarSource(registrar.rules_from, meta.fetchedAt)
               : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
             ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
@@ -846,7 +857,7 @@ export function makeFindRequirementSections(
           applied_constraints: appliedConstraints,
           data_as_of: meta.fetchedAt,
           _source: registrar
-            ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+            ? registrarSource(registrar.rules_from, meta.fetchedAt)
             : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
           ...(registrar ? { registrar_requirement: registrar } : {}),
         };

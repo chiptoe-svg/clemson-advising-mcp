@@ -211,7 +211,25 @@ export function catalogRulesAsDw(year: string, program: string): DwRule[] | null
           explicit_courses?: unknown;
           advisor_courses?: unknown;
           advisor_denies?: unknown;
+          raw_text?: unknown;
         };
+        // A course the rule's own wording rules out ("ENSP 2000 may not be
+        // used to fulfill …") is listed in explicit_courses too (final
+        // review I1): it is an exception, not an option.
+        const excluded = new Set(
+          (typeof x.raw_text === "string" ? x.raw_text : "")
+            .split(/(?<=[.;])\s+/)
+            .filter((sentence) =>
+              /\b(may not|cannot|can ?not|not be used|(does|do|will) not count)\b/i.test(
+                sentence,
+              ),
+            )
+            .flatMap((sentence) =>
+              [...sentence.matchAll(/\b([A-Z]{2,4})\s?(\d{4})\b/g)].map(
+                (m) => `${m[1]} ${m[2]}`,
+              ),
+            ),
+        );
         const codes = [
           ...(Array.isArray(x.explicit_courses) ? x.explicit_courses : []),
           ...(Array.isArray(x.advisor_courses) ? x.advisor_courses : []),
@@ -223,11 +241,11 @@ export function catalogRulesAsDw(year: string, program: string): DwRule[] | null
           rule(
             `catalog:${r.slot_type}`,
             r.slot_type,
-            [...new Set(codes)].flatMap(course),
+            [...new Set(codes)].filter((c) => !excluded.has(c)).flatMap(course),
             typeof x.total_credits === "number" && x.total_credits > 0
               ? x.total_credits
               : null,
-            denies.flatMap(course),
+            [...new Set([...denies, ...excluded])].flatMap(course),
           ),
         );
       }
@@ -257,7 +275,14 @@ export function catalogRulesAsDw(year: string, program: string): DwRule[] | null
             !ruleNames.has(it.slot_type)
           ) {
             const area = genEdAreaOf(it.slot_type);
-            if (area) out.push(areaRule(area, it.slot_type));
+            // A slot the catalog gives no course list for ("Natural Science
+            // Requirement", "Elective") is a maybe for every course, never
+            // silence (final review I2).
+            out.push(
+              area
+                ? areaRule(area, it.slot_type)
+                : rule(`catalog:slot:${it.slot_type}`, it.slot_type, [], it.credits),
+            );
           }
         }
       // One rule per label: a slot or course the plan repeats is one rule.

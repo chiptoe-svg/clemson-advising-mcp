@@ -627,12 +627,14 @@ export const findCourseInProgram: McpToolDefinition = {
           : {}),
         _note: named
           ? undefined
-          : canCountFor.length > 0
+          : canCountFor.some((x) => x.verdict === "yes")
             ? `"${withSpace}" is not named in ${program}'s ${year} plan or requirement rules, but the program's rules admit it: see can_count_for (check-course-requirements gives the full answer).`
-            : `"${withSpace}" does not appear in ${program} for ${year}. This search covered BOTH the semester plan and the requirement rules` +
-              (subjectOnly
-                ? "."
-                : ", and no requirement of the program admits it without a substitution."),
+            : canCountFor.length > 0
+              ? `"${withSpace}" is not named in ${program}'s ${year} plan or requirement rules, but it may count: see can_count_for (maybe = the data cannot decide; the student's audit can).`
+              : `"${withSpace}" does not appear in ${program} for ${year}. This search covered BOTH the semester plan and the requirement rules` +
+                (subjectOnly || !admits || "error" in admits
+                  ? "."
+                  : ", and no requirement of the program admits it without a substitution."),
         _source: `Clemson University Online Catalog, ${year} edition (gc_advisor)`,
       });
     } catch (e) {

@@ -382,6 +382,11 @@ export function checkCourses(
         return [];
       }
       const catalog = opt?.attributes.length ? genEd : facts.programUrl;
+      // A catalog plan slot with no course list: say so plainly.
+      if (r.id.startsWith("catalog:slot:"))
+        v.reason =
+          `the catalog plan's "${r.label}" slot lists no courses here; ` +
+          "check the catalog or the student's audit";
       const grade = letterGrade(opt?.minGrade ?? r.minGrade);
       return [
         {

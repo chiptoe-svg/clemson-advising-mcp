@@ -2,11 +2,14 @@
 // "Having courses that satisfy future prereqs are way more important for
 // graduating on time and it is not even close"). A course unlocks a program
 // course when that course's prerequisite names it, directly or down a chain.
-// Edges are the catalog's prerequisite lists, replaced by a reviewed rule
-// where one is valid (as course-dependents.ts reads them).
+// Only REQUIRED prerequisites count (final review: PSYC 3090, one of six
+// either-or options for FIN 3110, "unlocked" three Accounting courses): a
+// reviewed rule's required leaves, else the catalog's flat list only when its
+// wording has no "or" (a flat list cannot tell "and" from "or").
 import type Database from "better-sqlite3";
 
 import { normalizeCourseCode } from "./catalog-read.js";
+import { parsePrereq, requiredCodes } from "./prereq-expr.js";
 import { reviewedRules } from "./reviewed-prereq.js";
 
 /**
@@ -20,14 +23,24 @@ export function programUnlocks(
 ): Map<string, string[]> {
   const norm = (c: string) => normalizeCourseCode(c) ?? c.trim().toUpperCase();
   const rows = db
-    .prepare("SELECT code, prereq_parsed FROM course")
-    .all() as { code: string; prereq_parsed: string | null }[];
+    .prepare("SELECT code, prereq_text, prereq_parsed FROM course")
+    .all() as {
+    code: string;
+    prereq_text: string | null;
+    prereq_parsed: string | null;
+  }[];
   const rules = reviewedRules(db);
   const needs = new Map<string, string[]>();
   for (const r of rows) {
     const reviewed = rules.get(r.code);
     let names: string[] = [];
-    if (reviewed) names = [...reviewed.names];
+    if (reviewed)
+      try {
+        names = requiredCodes(parsePrereq(reviewed.expr));
+      } catch {
+        names = [];
+      }
+    else if (/\bor\b/i.test(r.prereq_text ?? "")) names = [];
     else
       try {
         const parsed = JSON.parse(r.prereq_parsed ?? "[]") as unknown;

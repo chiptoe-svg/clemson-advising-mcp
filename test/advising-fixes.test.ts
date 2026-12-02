@@ -76,20 +76,28 @@ const PB = "Pre-Business";
       (1, 1, '${GC}'), (2, 2, '${PB}'), (3, 2, '${GC}');
     INSERT INTO requirement_rule (program_id, slot_type, rule) VALUES
       (2, 'Social Science Requirement',
-        '${JSON.stringify({ slot_type: "Social Science Requirement", total_credits: 0, explicit_courses: ["ANTH 2010", "PSYC 2010"], raw_text: "" })}');
+        '${JSON.stringify({ slot_type: "Social Science Requirement", total_credits: 0, explicit_courses: ["ANTH 2010", "PSYC 2010"], raw_text: "" })}'),
+      (2, 'Science and Technology in Society Requirement',
+        '${JSON.stringify({ slot_type: "Science and Technology in Society Requirement", total_credits: 3, explicit_courses: ["ENSP 2000", "STS 1010"], raw_text: "Select STS 1010. ENSP 2000 may not be used to fulfill the Science and Technology in Society Requirement." })}');
     INSERT INTO requirement_group (id, program_id, label, kind) VALUES
-      (1, 1, 'Freshman Fall', 'term'), (2, 2, 'Freshman Fall', 'term');
+      (1, 1, 'Freshman Fall', 'term'), (2, 2, 'Freshman Fall', 'term'),
+      (3, 3, 'Freshman Fall', 'term');
     INSERT INTO plan_item (group_id, kind, course_code, one_of, slot_type, credits, ordering) VALUES
       (1, 'slot', NULL, NULL, 'Arts and Humanities (Literature) Requirement', 3, 1),
       (2, 'slot', NULL, NULL, 'Social Science Requirement', 3, 1),
       (2, 'slot', NULL, NULL, 'Global Challenges Requirement', 3, 2),
       (2, 'fixed_course', 'ECON 2110', NULL, NULL, 3, 3),
-      (1, 'fixed_course', 'GC 3400', NULL, NULL, 3, 2);
+      (1, 'fixed_course', 'GC 3400', NULL, NULL, 3, 2),
+      (2, 'slot', NULL, NULL, 'Natural Science Requirement', 4, 4),
+      (3, 'slot', NULL, NULL, 'Social Science Requirement', 3, 1),
+      (1, 'fixed_course', 'FIN 3110', NULL, NULL, 3, 3);
     INSERT INTO course (code, subject, number, prereq_parsed) VALUES
       ('GC 3400', 'GC', '3400', '["GC 2400"]'),
       ('GC 2400', 'GC', '2400', '["ENGL 2120"]'),
       ('ENGL 2120', 'ENGL', '2120', '[]'),
       ('ENGL 2130', 'ENGL', '2130', '[]');
+    INSERT INTO course (code, subject, number, prereq_text, prereq_parsed) VALUES
+      ('FIN 3110', 'FIN', '3110', 'ENGL 2130 or PSYC 3090', '["ENGL 2130", "PSYC 3090"]');
     INSERT INTO gen_ed_category (catalog_year_id, name, allowed_courses, subcategories) VALUES
       (2, 'Global Challenges', '["HIST 3210"]', NULL);
   `);
@@ -360,4 +368,82 @@ test("get-gen-ed names courses tagged now that the year's list lacks, and the pr
   assert.deepEqual(b.tagged_now.areas.GLCH.not_on_list, []);
   const glch = b.program_rules.find((x: any) => /#2 -3000 level/.test(x.label));
   assert.ok(glch.accepts.some((a: string) => /GLCH course numbered 3000–4999/.test(a)));
+});
+
+// --- Final review (2026-12-02) -----------------------------------------------
+
+// C1: a program whose Degree Works rules are held is never widened to "any
+// tagged course" — Accounting's Social Science is ANTH/PSYC/SOC 2010 only.
+test("a held program's gen-ed slot never falls back to any tagged course", async () => {
+  const r = await frs({
+    requirement: "Social Science Requirement",
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  assert.equal(r.isError, true, text(r));
+});
+
+// Final review minor, re-graded: a gen-ed area the program's plan has no
+// slot for is not answered with every tagged course.
+test("an area the program's plan has no slot for is not answered", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature)",
+    program: PB,
+  });
+  assert.equal(r.isError, true, text(r));
+});
+
+// I4: an answer built from tags names its source truthfully.
+test("a tag-built answer does not claim Degree Works as its source", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature) Requirement",
+    program: GC,
+    catalog_year: "2022-2023",
+  });
+  const b = JSON.parse(text(r));
+  assert.doesNotMatch(b._source, /Degree Works rules/);
+  assert.match(b._source, /tag/);
+});
+
+// I1: a course the rule's own wording excludes is not a yes.
+test("a catalog rule's 'may not be used' course is excluded by name", async () => {
+  const b = await ccr({ courses: ["ENSP 2000"], program: PB });
+  const r = b.courses[0].counts_for.find(
+    (x: any) => x.label === "Science and Technology in Society Requirement",
+  );
+  assert.equal(r.verdict, "no");
+});
+
+// I2: a plan slot with no course list is a maybe, never silence.
+test("a plan slot the catalog gives no course list for is a maybe", async () => {
+  const b = await ccr({ courses: ["BIOL 1030"], program: PB });
+  const r = b.courses[0].counts_for.find(
+    (x: any) => x.label === "Natural Science Requirement",
+  );
+  assert.equal(r.verdict, "maybe");
+  assert.match(r.reason, /lists no courses here/);
+  const { findCourseInProgram } = await import("../src/mcp-tools/catalog.ts");
+  const f = JSON.parse(
+    text(
+      (await findCourseInProgram.handler({
+        course: "BIOL 1030",
+        program: PB,
+        catalog_year: "2025-2026",
+      })) as CallToolResult,
+    ),
+  );
+  assert.doesNotMatch(f._note, /no requirement of the program admits/);
+  assert.match(f._note, /may count/);
+});
+
+// I3: one of several either-or prerequisites does not "unlock" a course.
+test("an either-or prerequisite does not count as unlocking", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature) Requirement",
+    program: GC,
+    catalog_year: "2022-2023",
+  });
+  const b = JSON.parse(text(r));
+  const e2130 = b.courses.find((c: any) => c.course === "ENGL 2130");
+  assert.equal("unlocks" in e2130, false);
 });
