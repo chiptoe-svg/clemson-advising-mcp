@@ -78,7 +78,7 @@ writeScheduleDb({
   term: TERM,
   termDescription: "Spring 2027",
   fetchedAt: "2026-12-02T00:00:00Z",
-  sectionCount: 67,
+  sectionCount: 68,
   sections: [
     sec("11", "ENGL2120", ["LIT", "CCA"]),
     sec("12", "PHIL1010", ["NONL"]),
@@ -86,6 +86,7 @@ writeScheduleDb({
     sec("14", "COMM1500", []),
     sec("15", "AS1090", []),
     sec("16", "MKT3030", ["GLCH"]),
+    sec("17", "HIST3210", ["GLCH"]),
     // 61 courses that can count for MAJOR REQUIREMENT I (ECON 3160:4999):
     // more than the old 60-course refusal.
     ...Array.from({ length: 61 }, (_, i) =>
@@ -141,7 +142,7 @@ test("a group option, and the group itself, each fill from their own courses", a
 });
 
 test("a Degree Works id works as the name", async () => {
-  assert.deepEqual(courses(await ok("21-1")), ["MKT3030"]);
+  assert.deepEqual(courses(await ok("21-1")), ["HIST3210", "MKT3030"]);
 });
 
 // The catalog slot list in this message is covered by
@@ -194,4 +195,35 @@ test("more than 60 qualifying courses is ranked, not refused", async () => {
   const b = await ok("MAJOR REQUIREMENT I");
   assert.equal(b.courses.length, 12);
   assert.equal(b.more, 49);
+});
+
+// --- Task 4: counts twice ------------------------------------------------------
+const entry = (b: any, code: string) =>
+  b.courses.find((c: any) => c.course === code);
+
+test("a course that also counts for a major rule ranks first under a shared requirement", async () => {
+  const b = await ok("21-1");
+  assert.equal(b.courses[0].course, "MKT 3030");
+  assert.deepEqual(entry(b, "MKT 3030").also_counts_for, [
+    "Marketing Elective (3 Cr)",
+  ]);
+  // HIST 3210 also fits only the open Required Electives: not "counts twice".
+  assert.equal("also_counts_for" in entry(b, "HIST 3210"), false);
+});
+
+test("the major rule shows the shared gen-ed it also counts for", async () => {
+  const b = await ok("Marketing Elective");
+  assert.deepEqual(entry(b, "MKT 3030").also_counts_for, [
+    "GENERAL EDUCATION - Global Challenges (6 Cr) › #1 - Any Global Challenges course",
+  ]);
+});
+
+test("two non-shared rules are not 'counts twice' (Degree Works places once)", async () => {
+  const b = await ok("-AS Cluster");
+  assert.equal("also_counts_for" in entry(b, "AS 1090"), false);
+});
+
+test("a catalog slot answer carries no also_counts_for", async () => {
+  const b = await ok("GC Technical");
+  for (const c of b.courses) assert.equal("also_counts_for" in c, false);
 });

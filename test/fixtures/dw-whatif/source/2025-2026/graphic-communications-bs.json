@@ -38,6 +38,9 @@
             { "ruleId": "24-1", "label": "-AS Cluster", "ruleType": "Course",
               "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR", "courseArray": [ { "discipline": "AS", "number": "1090" } ] } }
           ] },
+        { "ruleId": "40", "label": "Marketing Elective (3 Cr)", "ruleType": "Course",
+          "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "MKT", "number": "3030" }, { "discipline": "AS", "number": "1090" } ] } },
         { "ruleId": "38-1", "label": "Required Electives (6 Cr)", "ruleType": "Course", "ifElsePart": "ElsePart",
           "requirement": { "creditsBegin": "6", "connector": ",", "classCreditOperator": "OR",
             "courseArray": [ { "discipline": "@", "number": "0001", "numberEnd": "4999" }, { "discipline": "@", "number": "5000", "numberEnd": "6999" } ] } },

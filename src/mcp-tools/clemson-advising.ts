@@ -496,6 +496,7 @@ export function makeFindRequirementSections(
         let registrar:
           Extract<RegistrarLookup, { kind: "found" }>["info"] | null = null;
         let registrarLabels: string[] = [];
+        let alsoCounts = new Map<string, string[]>();
         if (!rule && resolvedYear) {
           const found = registrarRequirementCourses(
             schedDb,
@@ -521,6 +522,7 @@ export function makeFindRequirementSections(
             });
           if (found.kind === "found") {
             registrar = found.info;
+            alsoCounts = found.alsoCountsFor;
             rule = {
               slot_type: found.info.label,
               total_credits:
@@ -764,7 +766,7 @@ export function makeFindRequirementSections(
             prereq: prereqOf(c.course),
             openSeats: c.open_seats,
             hasFittingOpenSeat: c.open_sections > 0,
-            alsoCountsFor: [] as string[],
+            alsoCountsFor: alsoCounts.get(c.course) ?? [],
           })),
         );
         const { page, more } = pageOf(ranked, offset, limit);

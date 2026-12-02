@@ -7,7 +7,11 @@ import type Database from "better-sqlite3";
 import { courseTags } from "./clemson-schedule-db.js";
 import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
 import { getGcRequirementFacts } from "./gc-curriculum.js";
-import { matchCourse, type Verdict } from "./requirement-match.js";
+import {
+  matchCourse,
+  type CourseFacts,
+  type Verdict,
+} from "./requirement-match.js";
 
 const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -60,6 +64,35 @@ const describeOpen = (rule: DwRule) =>
     )
     .join(", or ");
 
+/**
+ * Other requirements of the program `course` can also count for while it
+ * counts for `target` (Chip, 2026-12-02). Degree Works places a class once
+ * unless a rule is NONEXCLUSIVE, so the pair needs one shared rule. Open rules
+ * (they admit every course), the target itself and rules of the same
+ * Choose-from-N group or Subset (alternatives, not a second count) are left
+ * out.
+ */
+export function alsoCountsFor(
+  rules: DwRule[],
+  target: DwRule[],
+  course: string,
+  facts: CourseFacts,
+): string[] {
+  const ids = new Set(target.map((r) => r.id));
+  const groups = new Set(
+    target.flatMap((r) => [r.group?.id, r.parent?.id]).filter(Boolean),
+  );
+  const targetShared = target.some((r) => r.shared);
+  const out: string[] = [];
+  for (const r of rules) {
+    if (ids.has(r.id) || isOpenRule(r)) continue;
+    if (groups.has(r.group?.id) || groups.has(r.parent?.id)) continue;
+    if (!targetShared && !r.shared) continue;
+    if (matchCourse(r, course, facts)?.verdict === "yes") out.push(r.label);
+  }
+  return [...new Set(out)];
+}
+
 export type RegistrarLookup =
   | { kind: "none"; labels: string[] }
   | { kind: "open"; label: string; accepts: string }
@@ -76,6 +109,8 @@ export type RegistrarLookup =
         maybe_count: number;
         maybe_examples: { course: string; reason: string }[];
       };
+      /** course → other requirements it can also count for. */
+      alsoCountsFor: Map<string, string[]>;
     };
 
 /**
@@ -129,6 +164,7 @@ export function registrarRequirementCourses(
     getGcRequirementFacts(year, program, []).genEdLists,
   );
   const yes: string[] = [];
+  const also_ = new Map<string, string[]>();
   const maybe: { course: string; reason: string }[] = [];
   for (const course of offered) {
     const t = tags.get(course);
@@ -144,7 +180,11 @@ export function registrarRequirementCourses(
       }
       if (v?.verdict === "maybe" && !best) best = v;
     }
-    if (best?.verdict === "yes") yes.push(course);
+    if (best?.verdict === "yes") {
+      yes.push(course);
+      const also = alsoCountsFor(rules, matched, course, facts);
+      if (also.length) also_.set(course, also);
+    }
     // A course whose tags are known and lack the attribute could count only
     // by substitution; counting those would report nearly every course
     // (final review, Important 2). Only real unknowns are counted.
@@ -155,6 +195,7 @@ export function registrarRequirementCourses(
   return {
     kind: "found",
     courses: yes.sort(),
+    alsoCountsFor: also_,
     info: {
       id:
         matched.length === 1
