@@ -883,18 +883,24 @@ test("total_matched reflects the merged section count", async () => {
 // narrowedCourses: a single explicit course exceeding NARROW_THRESHOLD
 // ---------------------------------------------------------------------------
 
-test("a course offering more sections than NARROW_THRESHOLD is omitted and noted, not silently dropped", async () => {
+test("a course offering more sections than NARROW_THRESHOLD is summarised with its most open few", async () => {
   const out = await call({
     requirement: "Narrow Test Requirement",
     completed_courses: [],
     program: PROGRAM,
   });
-  // GC 3050 is the requirement's only explicit course, and it needs_narrowing
-  // (16 sections > NARROW_THRESHOLD) — so merged ends up empty rather than
-  // silently dropping those 16 sections with no explanation.
-  assert.equal(out.sections.length, 0);
-  assert.match(out.note, /GC 3050/);
-  assert.match(out.note, /more sections than can be listed/);
+  // GC 3050 has 16 sections (> 15). Since 2026-12-02 (Chip: never drop a
+  // course without saying so) it is listed with its 5 most open sections and
+  // a summary entry, instead of being omitted with a note.
+  assert.equal(out.sections.length, 5);
+  assert.deepEqual(out.courses, [
+    {
+      course: "GC 3050",
+      sections_total: 16,
+      open_sections: out.courses[0].open_sections,
+    },
+  ]);
+  assert.match(out.note, /GC 3050 \(16 sections\)/);
 });
 
 // --- three-state prereq eligibility (2026-08-28) ----------------------------
