@@ -1238,3 +1238,72 @@ export function teachingLoadRows(
     )
     .all(...params) as TeachingLoadRow[];
 }
+
+/** "comm1800" / "COMM 1800" → "COMM 1800"; null when not a course code. */
+function courseKey(code: string): string | null {
+  const m = /^\s*([A-Za-z]{2,4})\s*(\d{4}[A-Za-z]?)\s*$/.exec(code);
+  return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null;
+}
+
+/**
+ * A course's Banner section attributes (Chip, 2026-12-02: a gen-ed tag
+ * follows the term a course is taken, not the student's catalog year). For
+ * each course: the given term's tags when that held term offers it, else the
+ * tags of the most recent held term that does. Only snapshots whose
+ * attributes were read in full count. A course with no section in any of them
+ * is absent; one offered without tags has [].
+ */
+export function courseTags(
+  codes: readonly string[],
+  term?: string,
+): Map<string, { tags: string[]; term: string }> {
+  const out = new Map<string, { tags: string[]; term: string }>();
+  const want = new Map<string, string>(); // "COMM1800" → "COMM 1800"
+  for (const c of codes) {
+    const k = courseKey(c);
+    if (k) want.set(k.replace(" ", ""), k);
+  }
+  let held: string[];
+  try {
+    held = fs
+      .readdirSync(scheduleDir())
+      .filter((f) => /^\d{6}\.db$/.test(f))
+      .map((f) => f.slice(0, 6))
+      .sort()
+      .reverse();
+  } catch {
+    return out;
+  }
+  const order =
+    term && held.includes(term)
+      ? [term, ...held.filter((t) => t !== term)]
+      : held;
+  for (const t of order) {
+    const pending = [...want.keys()].filter((k) => !out.has(want.get(k)!));
+    if (pending.length === 0) break;
+    const db = openScheduleDb(t);
+    if (!db) continue;
+    try {
+      if (!attributesRecorded(db)) continue;
+      const rows = db
+        .prepare(
+          `SELECT s.subject_course AS course, a.code AS code
+             FROM sections s LEFT JOIN section_attributes a
+               ON a.crn = s.crn AND a.term = s.term
+            WHERE s.subject_course IN (${pending.map(() => "?").join(",")})`,
+        )
+        .all(...pending) as { course: string; code: string | null }[];
+      const found = new Map<string, Set<string>>();
+      for (const r of rows) {
+        const set = found.get(r.course) ?? new Set<string>();
+        if (r.code) set.add(r.code);
+        found.set(r.course, set);
+      }
+      for (const [course, set] of found)
+        out.set(want.get(course)!, { tags: [...set].sort(), term: t });
+    } finally {
+      db.close();
+    }
+  }
+  return out;
+}

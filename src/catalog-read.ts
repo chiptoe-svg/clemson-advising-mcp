@@ -566,3 +566,34 @@ export function getRegistrarRequirements(
     })),
   };
 }
+
+/**
+ * The catalog's gen-ed list for each Degree Works attribute code, from the
+ * NEWEST catalog year (2026-12-02: tags follow the term taken, not the
+ * student's catalog year). The fallback when no Banner tags are held.
+ */
+export function genEdListsForAttributes(db: Db): Record<string, string[]> {
+  const newest = listCatalogYears(db)[0];
+  if (!newest) return {};
+  const cats = getGenEd(db, newest);
+  const courses = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  const top = (name: string) =>
+    courses(cats.find((c) => c.name === name)?.allowed_courses);
+  const sub = (name: string, re: RegExp) => {
+    const subs = cats.find((c) => c.name === name)?.subcategories;
+    const hit = Array.isArray(subs)
+      ? (subs as { name?: unknown; allowed_courses?: unknown }[]).find(
+          (s) => typeof s.name === "string" && re.test(s.name),
+        )
+      : undefined;
+    return courses(hit?.allowed_courses);
+  };
+  return {
+    LIT: sub("Arts and Humanities", /^literature$/i),
+    NONL: sub("Arts and Humanities", /^non-?lit/i),
+    NSWL: top("Natural Sciences with Lab"),
+    SOSC: top("Social Sciences"),
+    GLCH: top("Global Challenges"),
+  };
+}
