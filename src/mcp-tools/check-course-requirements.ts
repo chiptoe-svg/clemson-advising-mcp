@@ -23,6 +23,7 @@ import { doubleCountingNote } from "../double-counting.js";
 import { GEN_ED_AREAS } from "../gen-ed-areas.js";
 import { parseTermCode } from "../term-resolve.js";
 import { matchCourse, type CourseFacts } from "../requirement-match.js";
+import { oneCopyEach } from "../registrar-sections.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
 import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
@@ -380,7 +381,8 @@ export function checkCourses(
     // course for every gen-ed rule (smoke test 2026-12-02: 4,058 of 4,085
     // catalog courses for Literature). Kept, never "no" (Chip), but apart.
     const ifSubstituted: string[] = [];
-    const countsFor = rules.flatMap((r) => {
+    // A requirement Degree Works prints twice is listed once.
+    const countsFor = oneCopyEach(rules).flatMap((r) => {
       const v = matchCourse(r, code, f);
       if (!v) return [];
       const opt = v.option === undefined ? undefined : r.options[v.option];

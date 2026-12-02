@@ -206,3 +206,68 @@ test("each held catalog year links its Academic Regulations page", async () => {
   );
   assert.equal(policyLink("2017-2018"), undefined);
 });
+
+// Degree Works prints the REACH Act requirement in its own block and again
+// inside the major block (GC 2025-26: RANM 1-1-1-1-1-1-0 and
+// 12-1-1-1-1-1-1-0, same courses). One requirement, not two (Cob_advisor's
+// live check, 2026-12-02).
+const reachCopy = (id: string) =>
+  rule(id, `SC REACH ACT REQUIREMENT [RANM ${id}]`, "reach", {
+    dwLabel: "SC REACH ACT REQUIREMENT",
+    options: [
+      {
+        subject: "HIST",
+        number: "1010",
+        numberEnd: null,
+        attributes: [],
+        resident: false,
+      },
+    ],
+  });
+const histGenEd = rule("9", "GENERAL EDUCATION - Social Science", "gen-ed", {
+  options: [
+    {
+      subject: "HIST",
+      number: "1010",
+      numberEnd: null,
+      attributes: [],
+      resident: false,
+    },
+  ],
+});
+
+test("a requirement's second Degree Works copy is not something it also counts for", async () => {
+  const { alsoCountsFor } = await import("../src/registrar-sections.ts");
+  const a = reachCopy("1-1"),
+    b = reachCopy("12-1");
+  assert.deepEqual(
+    alsoCountsFor([a, b, histGenEd], [a], "HIST 1010", facts, "2025-2026"),
+    ["GENERAL EDUCATION - Social Science"],
+  );
+});
+
+test("two copies of one requirement are named once", async () => {
+  const { alsoCountsFor } = await import("../src/registrar-sections.ts");
+  const a = reachCopy("1-1"),
+    b = reachCopy("12-1");
+  assert.deepEqual(
+    alsoCountsFor(
+      [histGenEd, a, b],
+      [histGenEd],
+      "HIST 1010",
+      facts,
+      "2025-2026",
+    ),
+    ["SC REACH ACT REQUIREMENT [RANM 1-1]"],
+  );
+});
+
+test("oneCopyEach keeps the first copy of each requirement", async () => {
+  const { oneCopyEach } = await import("../src/registrar-sections.ts");
+  const a = reachCopy("1-1"),
+    b = reachCopy("12-1");
+  assert.deepEqual(
+    oneCopyEach([a, histGenEd, b]).map((r) => r.id),
+    ["1-1", "9"],
+  );
+});
