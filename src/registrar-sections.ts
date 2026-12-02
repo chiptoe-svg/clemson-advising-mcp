@@ -100,12 +100,16 @@ export function alsoCountsFor(
   );
   if (target.some((r) => r.dontShare)) return [];
   const targetLayers = new Set(target.map((r) => r.layer ?? "major"));
+  // 2018-20 keep the major's own subject out of the minor; the major's
+  // subject is the one its named courses use most.
+  const major = majorSubject(rules);
+  const inMajorSubject = major ? course.split(" ")[0] === major : undefined;
   const out: string[] = [];
   for (const r of rules) {
     if (ids.has(r.id) || isOpenRule(r) || r.dontShare) continue;
     if (groups.has(r.group?.id) || groups.has(r.parent?.id)) continue;
     const shares = [...targetLayers].map((l) =>
-      sharePolicy(l, r.layer ?? "major", catalogYear),
+      sharePolicy(l, r.layer ?? "major", catalogYear, { inMajorSubject }),
     );
     if (shares.includes("no")) continue;
     // Options of one Subset or group are one requirement: name it once.
@@ -119,6 +123,17 @@ export function alsoCountsFor(
     }
   }
   return [...new Set(out)];
+}
+
+/** The subject code the major layer's named courses use most, or null. */
+function majorSubject(rules: DwRule[]): string | null {
+  const n = new Map<string, number>();
+  for (const r of rules)
+    if ((r.layer ?? "major") === "major")
+      for (const o of r.options)
+        if (o.subject && o.subject !== "@" && !o.attributes.length)
+          n.set(o.subject, (n.get(o.subject) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
 export type RegistrarLookup =

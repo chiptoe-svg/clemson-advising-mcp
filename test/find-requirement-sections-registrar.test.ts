@@ -38,10 +38,13 @@ const SLOT = "GC Technical";
       "requirement_rule_effective",
       "course",
       "gen_ed_category",
+      "academic_regulation",
     ),
   );
   db.exec(`
     INSERT INTO catalog_year (id, label, catoid) VALUES (1, '2025-2026', 46);
+    INSERT INTO academic_regulation (catalog_year_id, section, text)
+      VALUES (1, 'Double-Counting of Coursework', 'Courses may double-count.');
     INSERT INTO program (id, catalog_year_id, poid, name, kind)
       VALUES (1, 1, 501, '${PROGRAM}', 'major');
     INSERT INTO requirement_rule (program_id, slot_type, rule) VALUES
@@ -211,6 +214,15 @@ test("a course that also counts for a major rule ranks first under a shared requ
   assert.equal("also_counts_for" in entry(b, "HIST 3210"), false);
 });
 
+test("an answer with also_counts_for quotes and links that year's policy", async () => {
+  const b = await ok("21-1");
+  assert.deepEqual(b.double_counting_policy, {
+    section: "Double-Counting of Coursework",
+    text: "Courses may double-count.",
+    catalog: "https://catalog.clemson.edu/content.php?catoid=46&navoid=1771",
+  });
+});
+
 test("the major rule shows the shared gen-ed it also counts for", async () => {
   const b = await ok("Marketing Elective");
   // Both Global Challenges options admit it; named once, by their Subset.
@@ -242,6 +254,7 @@ test("two requirements in the same layer never count one course twice", async ()
 test("a catalog slot answer carries no also_counts_for", async () => {
   const b = await ok("GC Technical");
   for (const c of b.courses) assert.equal("also_counts_for" in c, false);
+  assert.equal("double_counting_policy" in b, false);
 });
 
 test("the other option of the same shared Subset is not 'counts twice'", async () => {

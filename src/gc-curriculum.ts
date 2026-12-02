@@ -22,6 +22,7 @@ import {
 import type { DwRule } from "./dw-rules.js";
 import { areaRule, genEdAreaOf } from "./gen-ed-areas.js";
 import { programUnlocks } from "./program-unlocks.js";
+import { policyLink } from "./double-counting.js";
 
 /**
  * A catalog lookup that named a program the catalog year does not have. Carries
@@ -333,6 +334,32 @@ export function catalogRulesAsDw(
     });
   } catch (e) {
     if (process.env.DEBUG_CATALOG_RULES) console.error(e);
+    return null;
+  }
+}
+
+/** That catalog year's Double-Counting policy in its own words, with a link
+ *  to the Academic Regulations page that prints it; null when not held. */
+export function doubleCountingPolicy(
+  year: string,
+): { section: string; text: string; catalog?: string } | null {
+  try {
+    const row = withCatalog(
+      (db) =>
+        db
+          .prepare(
+            `SELECT r.section AS section, r.text AS text
+             FROM academic_regulation r
+             JOIN catalog_year cy ON cy.id = r.catalog_year_id
+             WHERE cy.label = ? AND r.section LIKE 'Double-Counting%'
+             ORDER BY r.id LIMIT 1`,
+          )
+          .get(year) as { section: string; text: string } | undefined,
+    );
+    if (!row) return null;
+    const catalog = policyLink(year);
+    return { ...row, ...(catalog ? { catalog } : {}) };
+  } catch {
     return null;
   }
 }

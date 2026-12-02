@@ -11,8 +11,12 @@
 //   2022-23 to 2025-26: gen-ed may double-count with major/minor/
 //     concentration but counts for one gen-ed only; major/minor/concentration
 //     sharing "as determined by faculty"; no second minor; no triple counting.
-//   2021-22 and before: gen-ed double counting allowed (two gen-eds too);
-//     the rest "as determined by faculty".
+//   2020-21 and 2021-22: gen-ed double counting allowed (two gen-eds too);
+//     the rest "as determined by faculty"; no triple counting.
+//   2018-19 and 2019-20: "Only courses that are outside the major's subject
+//     code may be used to fulfill minor requirements in programs where a
+//     minor is required"; no second minor or concentration. No faculty
+//     discretion and no two-requirement cap are stated.
 // The REACH Act course "may count as a requirement in any part of the
 // program of study" (every year held).
 
@@ -47,7 +51,14 @@ function startYear(catalogYear: string): number {
   return Number.isFinite(n) ? n : 9999;
 }
 
-export function sharePolicy(a: Layer, b: Layer, catalogYear: string): Share {
+/** inMajorSubject: the course carries the major's own subject code (2018-20
+ *  only); unknown leaves those years' major+minor pairing to the department. */
+export function sharePolicy(
+  a: Layer,
+  b: Layer,
+  catalogYear: string,
+  opts: { inMajorSubject?: boolean } = {},
+): Share {
   const y = startYear(catalogYear);
   if (a === "reach" || b === "reach") return "yes";
   if (a === b) return a === "gen-ed" && y < 2022 ? "yes" : "no";
@@ -58,12 +69,26 @@ export function sharePolicy(a: Layer, b: Layer, catalogYear: string): Share {
     if (pair.has("major") && pair.has("concentration")) return "no";
     return "department"; // concentration + minor: the policy names neither way
   }
+  if (y < 2020 && pair.has("major") && pair.has("minor")) {
+    if (opts.inMajorSubject === undefined) return "department";
+    return opts.inMajorSubject ? "no" : "yes";
+  }
   return "department";
 }
 
 /** The rule an answer states, for the student's catalog year. */
 export function doubleCountingNote(catalogYear: string): string {
   const y = startYear(catalogYear);
+  if (y < 2020)
+    return (
+      "Double counting (catalog " +
+      catalogYear +
+      "): a course fills at most one requirement in each of gen-ed, major, " +
+      "concentration and minor; where a minor is required, only courses " +
+      "outside the major's subject code (or cross-listed with it) may fill " +
+      "minor requirements; its credits count once toward the total hours. " +
+      "The student's audit places each class."
+    );
   return (
     "Double counting (catalog " +
     catalogYear +
@@ -73,4 +98,26 @@ export function doubleCountingNote(catalogYear: string): string {
     ", and at most two requirements in all; its credits count once toward " +
     "the total hours. The student's audit places each class."
   );
+}
+
+/** Each held catalog year's Academic Regulations page, where its
+ *  Double-Counting policy is printed (catoid / navoid read from
+ *  catalog.clemson.edu, 2026-12-02). */
+const REGULATIONS_PAGE: Record<string, [number, number]> = {
+  "2018-2019": [18, 536],
+  "2019-2020": [21, 625],
+  "2020-2021": [28, 879],
+  "2021-2022": [33, 1028],
+  "2022-2023": [35, 1090],
+  "2023-2024": [39, 1230],
+  "2024-2025": [43, 1378],
+  "2025-2026": [46, 1771],
+  "2026-2027": [49, 1982],
+};
+
+export function policyLink(catalogYear: string): string | undefined {
+  const page = REGULATIONS_PAGE[catalogYear];
+  return page
+    ? `https://catalog.clemson.edu/content.php?catoid=${page[0]}&navoid=${page[1]}`
+    : undefined;
 }

@@ -85,6 +85,13 @@ export const CATALOG_FIXTURE_DDL: Record<string, string> = {
       unit TEXT, rule TEXT NOT NULL, audit_date TEXT
     );`,
 
+  academic_regulation: `
+    CREATE TABLE academic_regulation (
+      id INTEGER PRIMARY KEY,
+      catalog_year_id INTEGER NOT NULL REFERENCES catalog_year(id),
+      section TEXT NOT NULL, text TEXT NOT NULL
+    );`,
+
   gen_ed_category: `
     CREATE TABLE gen_ed_category (
       id INTEGER PRIMARY KEY, catalog_year_id INTEGER NOT NULL REFERENCES catalog_year(id),
