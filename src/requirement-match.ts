@@ -1,0 +1,147 @@
+// Can this course count for this Degree Works rule? (2026-12-02)
+//
+// PURE and SELF-CONTAINED: no imports, no I/O. CUassistant (Cob_advisor)
+// copies this file verbatim and a drift test there fails when the copies
+// differ, so every change here is announced to Cob_advisor the same turn.
+//
+// Chip's rulings: Degree Works is the trusted arbiter of the rules, so a
+// course that matches its rule is a firm "yes". A gen-ed attribute that no
+// source shows is "maybe" (a program's substitutions could still allow it),
+// never "no". "no" only for a course the rule excepts by name or subject.
+// The answer is "can count": Degree Works places a class once per audit
+// (except on shared rules), and the student's own audit is the final word.
+
+/** One course option of a Degree Works rule (requirement.courseArray). */
+export interface MatchOption {
+  /** "@" = any subject. */
+  subject: string;
+  /** "@" = any number; else the number, or the range start. */
+  number: string;
+  numberEnd: string | null;
+  /** ATTRIBUTE values; any one satisfies. */
+  attributes: string[];
+  /** DWRESIDENT = Y. Where a course is taken; a planned Clemson course
+   *  meets it, so it never decides. */
+  resident: boolean;
+}
+
+export interface MatchRule {
+  options: MatchOption[];
+  except: { subject: string; number: string; numberEnd: string | null }[];
+}
+
+export interface CourseFacts {
+  /** The course's attribute tags, or null when no source had them. */
+  tags: string[] | null;
+  /** Where tags came from: the caller (an audit) or Banner's sections. */
+  tagSource: "caller" | "banner" | null;
+  /** Catalog gen-ed list per attribute code (LIT → its courses), the
+   *  fallback when tags are null. */
+  genEdLists: Record<string, readonly string[]>;
+}
+
+export interface Verdict {
+  verdict: "yes" | "maybe" | "no";
+  reason: string;
+  /** Index of the option that decided. */
+  option?: number;
+}
+
+function parse(
+  code: string,
+): { subject: string; num: number; code: string } | null {
+  const m = /^\s*([A-Za-z]{2,4})\s*(\d{4})([A-Za-z]?)\s*$/.exec(code);
+  if (!m) return null;
+  const subject = m[1].toUpperCase();
+  return {
+    subject,
+    num: Number(m[2]),
+    code: `${subject} ${m[2]}${m[3].toUpperCase()}`,
+  };
+}
+
+function inRange(
+  o: { subject: string; number: string; numberEnd: string | null },
+  c: { subject: string; num: number },
+): boolean {
+  if (o.subject !== "@" && o.subject.toUpperCase() !== c.subject) return false;
+  if (o.number === "@") return true;
+  const lo = Number(o.number);
+  if (!Number.isFinite(lo)) return false;
+  const hi = o.numberEnd ? Number(o.numberEnd) : lo;
+  return c.num >= lo && c.num <= hi;
+}
+
+const show = (o: {
+  subject: string;
+  number: string;
+  numberEnd: string | null;
+}) => `${o.subject} ${o.number}${o.numberEnd ? `:${o.numberEnd}` : ""}`;
+
+/** Whether `course` can count for `rule`, or null when it cannot and there is
+ *  nothing to say about it. */
+export function matchCourse(
+  rule: MatchRule,
+  course: string,
+  facts: CourseFacts,
+): Verdict | null {
+  const c = parse(course);
+  if (!c) return null;
+  const code = c.code;
+
+  const ex = rule.except.find((e) => inRange(e, c));
+  if (ex)
+    return {
+      verdict: "no",
+      reason: `${code} is excluded by name (except ${show(ex)})`,
+    };
+
+  let best: Verdict | null = null;
+  rule.options.forEach((o, i) => {
+    if (best?.verdict === "yes" || !inRange(o, c)) return;
+    if (o.attributes.length === 0) {
+      best = { verdict: "yes", reason: `${code} is in ${show(o)}`, option: i };
+      return;
+    }
+    const want = o.attributes.join(" or ");
+    if (facts.tags) {
+      const hit = o.attributes.find((a) => facts.tags!.includes(a));
+      const from =
+        facts.tagSource === "caller"
+          ? "per the audit"
+          : "per Banner's sections";
+      best = hit
+        ? {
+            verdict: "yes",
+            reason: `${code} carries ${hit} (${from})`,
+            option: i,
+          }
+        : {
+            verdict: "maybe",
+            reason:
+              `${code} does not carry ${want} (${from}; it carries ` +
+              `${facts.tags.join(", ") || "none"}); a program substitution ` +
+              "could still allow it",
+            option: i,
+          };
+      return;
+    }
+    const listed = o.attributes.find((a) =>
+      (facts.genEdLists[a] ?? []).includes(code),
+    );
+    best = listed
+      ? {
+          verdict: "yes",
+          reason: `${code} is on the catalog's ${listed} list`,
+          option: i,
+        }
+      : {
+          verdict: "maybe",
+          reason:
+            `no tags held for ${code} and it is not on the catalog's ${want} ` +
+            "list; a program substitution could still allow it",
+          option: i,
+        };
+  });
+  return best;
+}
