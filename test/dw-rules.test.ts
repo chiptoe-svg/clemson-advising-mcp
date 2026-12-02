@@ -111,3 +111,54 @@ test("except lists keep course and whole-subject exclusions", () => {
 test("nothing from the record sections leaks into rules", () => {
   assert.doesNotMatch(JSON.stringify(rules), /PLANTED NAME|ZZZ/);
 });
+
+// Deferred review minor, done (Chip 2026-12-02 "do all the open items"): a
+// rule inside an if/else Subset or Group carries that branch.
+test("a rule inside an if/else Subset inherits the branch", async () => {
+  const { rulesFromAudit } = await import("../src/dw-rules.ts");
+  const rules = rulesFromAudit({
+    blockArray: [
+      {
+        ruleArray: [
+          {
+            ruleType: "Subset",
+            ruleId: "5",
+            label: "REACH Act",
+            ifElsePart: "ElsePart",
+            requirement: {},
+            ruleArray: [
+              {
+                ruleType: "Course",
+                ruleId: "5-1",
+                label: "History option",
+                requirement: {
+                  classesBegin: "1",
+                  courseArray: [{ discipline: "HIST", number: "1010" }],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(rules[0].branch, "else");
+});
+
+test("a re-exported program name is seen without a restart", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { dwProgramsHeld } = await import("../src/dw-rules.ts");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dw-held-"));
+  fs.mkdirSync(path.join(dir, "source", "2025-2026"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "2025-2026"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "source", "2025-2026", "x.json"), "{}");
+  const parsed = path.join(dir, "2025-2026", "x.json");
+  fs.writeFileSync(parsed, JSON.stringify({ program: "Old Name, BS" }));
+  assert.equal(dwProgramsHeld(dir)[0].program, "Old Name, BS");
+  fs.writeFileSync(parsed, JSON.stringify({ program: "New Name, BS" }));
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(parsed, later, later);
+  assert.equal(dwProgramsHeld(dir)[0].program, "New Name, BS");
+});
