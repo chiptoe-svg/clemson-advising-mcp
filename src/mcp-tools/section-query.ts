@@ -7,7 +7,10 @@
 // of building/day/fit semantics. Term resolution happens upstream (Task 1's
 // resolveTerm); this engine takes a resolved term code only. No live Banner
 // calls here — snapshot only; refresh overlay stays in search-classes.
+import type Database from "better-sqlite3";
+
 import {
+  attributesRecorded,
   snapshotHasColumn,
   openScheduleDb,
   getScheduleDbMeta,
@@ -45,6 +48,8 @@ export interface SectionFilters {
   noMeetingAfter?: string; // "HHMM"
   openSeatsOnly?: boolean;
   credits?: number; // within 0.01
+  /** A Banner section tag (GLCH, NONL, …), any case: only sections carrying it. */
+  attribute?: string;
   fitsAroundCrns?: string[]; // exclude any section whose meetings overlap these CRNs' meetings
   excludeCrns?: string[]; // never return these (find-alternatives: the section being swapped out)
   max?: number;
@@ -94,11 +99,15 @@ export interface EngineSection {
   seatsAvailable: number;
   instructors: string[];
   meetings: EngineMeeting[];
+  /** Banner section tags (GLCH, NONL, …); absent when none or not recorded. */
+  attributes?: string[];
 }
 
 export interface EngineResult {
   totalCount: number;
   sections: EngineSection[];
+  /** What each tag on the shown sections means (GLCH → Global Challenges). */
+  attribute_names?: Record<string, string>;
   /** Present ONLY when the result was cut. Its `note` says so in words —
    *  see the truncation branch in pageOrNarrow for why a count alone
    *  proved insufficient. */
@@ -317,6 +326,21 @@ export function querySectionsEngine(
       conditions.push("seats_available > 0");
     }
 
+    // Banner section tags (Chip, 2026-12-02). A term whose tags were never
+    // read in full cannot answer "which carry GLCH": an error, not a short list.
+    const attribute = filters.attribute?.trim().toUpperCase();
+    if (attribute) {
+      if (!attributesRecorded(db))
+        return {
+          error: `Section tags (e.g. ${attribute}) are not recorded for term ${term}; search by subject instead.`,
+        };
+      conditions.push(
+        "EXISTS (SELECT 1 FROM section_attributes a WHERE a.crn = sections.crn " +
+          "AND a.term = sections.term AND UPPER(a.code) = ?)",
+      );
+      bindings.push(attribute);
+    }
+
     if (filters.instructor) {
       // Every word must appear in ONE instructor's name (nameWords). No words
       // at all matches nothing — never an absent condition, which would match
@@ -398,6 +422,26 @@ export function querySectionsEngine(
     for (const i of instructorRows) {
       if (!instructorsByCrn.has(i.crn)) instructorsByCrn.set(i.crn, []);
       instructorsByCrn.get(i.crn)!.push(i.name);
+    }
+
+    const tagsByCrn = new Map<string, string[]>();
+    const tagNames = new Map<string, string>();
+    if (hasAttributeTable(db)) {
+      const tagRows = db
+        .prepare(
+          `SELECT crn, code, description FROM section_attributes
+           WHERE term = ? AND crn IN (${crnPhs}) ORDER BY code`,
+        )
+        .all(term, ...crns) as {
+        crn: string;
+        code: string;
+        description: string | null;
+      }[];
+      for (const t of tagRows) {
+        if (!tagsByCrn.has(t.crn)) tagsByCrn.set(t.crn, []);
+        tagsByCrn.get(t.crn)!.push(t.code);
+        if (t.description) tagNames.set(t.code, t.description);
+      }
     }
 
     // fitsAroundCrns: exclude any section whose meetings overlap the anchor
@@ -511,18 +555,45 @@ export function querySectionsEngine(
           room: m.room,
           ...withRoomCapacity(m.building, m.room),
         })),
+        ...(tagsByCrn.has(row.crn)
+          ? { attributes: tagsByCrn.get(row.crn)! }
+          : {}),
       });
     }
 
+    const named = (shown: EngineSection[]) => {
+      const codes = new Set(shown.flatMap((s) => s.attributes ?? []));
+      const names = Object.fromEntries(
+        [...codes]
+          .filter((c) => tagNames.has(c))
+          .map((c) => [c, tagNames.get(c)!]),
+      );
+      return Object.keys(names).length ? { attribute_names: names } : {};
+    };
     if (filters.unpaged)
-      return { totalCount: matched.length, sections: matched, snapshotDate };
+      return {
+        totalCount: matched.length,
+        sections: matched,
+        ...named(matched),
+        snapshotDate,
+      };
+    const page = pageOrNarrow(matched, filters);
     return {
-      ...pageOrNarrow(matched, filters),
+      ...page,
+      ...named(page.sections),
       snapshotDate,
     };
   } finally {
     db.close();
   }
+}
+
+function hasAttributeTable(db: Database.Database): boolean {
+  return !!db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'section_attributes'",
+    )
+    .get();
 }
 
 function editDistance(a: string, b: string): number {

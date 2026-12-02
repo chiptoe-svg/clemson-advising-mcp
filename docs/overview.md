@@ -151,7 +151,11 @@ whole-term search is refused. Large result sets return the top sections by open
 seats plus a `needsNarrowing` summary. Reads the snapshot; `refresh: true`
 forces a live Banner query for up-to-the-minute seats. `subject` also takes a
 subject's name as listed ("Marketing"); a subject with no section in the term
-is an error naming the close codes, not an empty result.
+is an error naming the close codes, not an empty result. Each section lists
+its Banner tags in `attributes` (GLCH, NONL, LIT, HONR, …) with
+`attribute_names` saying what they mean; `attribute: "GLCH"` keeps only
+sections carrying that tag and needs no subject (not with `refresh`). A term
+whose tags were never recorded answers an attribute search with an error.
 
 #### `list-subjects`
 
@@ -465,7 +469,9 @@ allow it); `no` only when the rule excludes the course by name. Gen-ed tags
 come from the student's audit when passed, else Banner's section attributes
 for the term, else the newest catalog's gen-ed lists. Each answer carries its
 catalog page, cited as a one-word link. The student's own audit is the final
-word.
+word. Without `program`, it answers only the university-wide gen-ed areas
+(LIT, NONL, NSWL, SOSC, GLCH) each course counts for, from its Banner section
+tags (the best measure in a vacuum) — a program may still narrow them.
 
 #### `get-program-graph`
 
