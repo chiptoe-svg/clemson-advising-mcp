@@ -19,7 +19,12 @@ import {
   listProgramOptions,
   normalizeCourseCode,
 } from "../catalog-read.js";
-import { scheduleCourseFacts } from "../clemson-schedule-db.js";
+import {
+  coursesTagged,
+  scheduleCourseFacts,
+} from "../clemson-schedule-db.js";
+import { describeDwOption } from "../dw-rules.js";
+import { GEN_ED_AREAS } from "../gen-ed-areas.js";
 import { checkCourses } from "./check-course-requirements.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
@@ -203,6 +208,78 @@ export const requirementRules: McpToolDefinition = {
   },
 };
 
+/** Each gen-ed area's courses Banner tags now that the year's list lacks
+ *  (logic review 2026-12-02; Chip: the current tag counts regardless of
+ *  catalog year). */
+function taggedNow(cats: unknown): {
+  tagged_now?: {
+    term: string;
+    areas: Record<string, { name: string; tagged: number; not_on_list: string[] }>;
+  };
+} {
+  const list = Array.isArray(cats)
+    ? (cats as { name?: unknown; allowed_courses?: unknown; subcategories?: unknown }[])
+    : [];
+  const courses = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  const top = (name: string) =>
+    courses(list.find((c) => c.name === name)?.allowed_courses);
+  const sub = (re: RegExp) => {
+    const subs = list.find((c) => c.name === "Arts and Humanities")?.subcategories;
+    return courses(
+      Array.isArray(subs)
+        ? (subs as { name?: unknown; allowed_courses?: unknown }[]).find(
+            (s) => typeof s.name === "string" && re.test(s.name),
+          )?.allowed_courses
+        : undefined,
+    );
+  };
+  const yearList: Record<string, string[]> = {
+    LIT: sub(/^literature$/i),
+    NONL: sub(/^non-?lit/i),
+    NSWL: top("Natural Sciences with Lab"),
+    SOSC: top("Social Sciences"),
+    GLCH: top("Global Challenges"),
+  };
+  const now = coursesTagged(Object.keys(GEN_ED_AREAS));
+  if (!now) return {};
+  const areas: Record<string, { name: string; tagged: number; not_on_list: string[] }> = {};
+  for (const [area, name] of Object.entries(GEN_ED_AREAS)) {
+    const on = new Set(yearList[area]);
+    const tagged = now.courses[area] ?? [];
+    areas[area] = {
+      name,
+      tagged: tagged.length,
+      not_on_list: tagged.filter((c) => !on.has(c)),
+    };
+  }
+  return { tagged_now: { term: now.term, areas } };
+}
+
+/** The program's Degree Works gen-ed rules for the year, when held. */
+function programGenEdRules(
+  program: string | null | undefined,
+  year: string,
+): { program_rules?: { label: string; need: number | null; unit: string | null; accepts: string[] }[] } {
+  if (!program) return {};
+  const rules = loadDwRules(program, year);
+  if (!rules) return {};
+  const areaCodes = new Set(Object.keys(GEN_ED_AREAS));
+  const genEdRules = rules.filter(
+    (r) =>
+      /general education/i.test(r.label) ||
+      r.options.some((o) => o.attributes.some((a) => areaCodes.has(a))),
+  );
+  return {
+    program_rules: genEdRules.map((r) => ({
+      label: r.label,
+      need: r.need,
+      unit: r.unit,
+      accepts: r.options.map(describeDwOption),
+    })),
+  };
+}
+
 export const genEd: McpToolDefinition = {
   operation: "clemson.gc_gen_ed",
   category: "curriculum-extras",
@@ -218,8 +295,11 @@ export const genEd: McpToolDefinition = {
       "so LIT vs NONL questions need no guessing. " +
       "Read-only, no login. For major-specific requirements (lab science, " +
       "specialty area, technical) use get-requirement-rules instead. " +
-      "General Education is university-wide: `program` is accepted and echoed " +
-      "back, but the answer does not vary by program.",
+      "tagged_now lists, per gen-ed area, the courses Banner tags with it in " +
+      "the newest term that this year's list lacks — a course tagged when it " +
+      "is taken counts regardless of catalog year. With `program`, " +
+      "program_rules gives the program's own Degree Works gen-ed rules, " +
+      "which may narrow an area (e.g. a 3000-level Global Challenges course).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -230,9 +310,8 @@ export const genEd: McpToolDefinition = {
         program: {
           type: "string",
           description:
-            "Accepted and echoed for consistency with the other catalog " +
-            "tools. General Education does not vary by program, so this does " +
-            "not change the result.",
+            "Optional: adds program_rules, the program's Degree Works " +
+            "gen-ed rules (held programs only).",
         },
         year: { type: "string", description: YEAR_ALIAS_DESCRIPTION },
       },
@@ -249,12 +328,15 @@ export const genEd: McpToolDefinition = {
     if (!year) return err("catalog_year is required (see list-catalog-years)");
     try {
       const cats = await getGcGenEd(year);
+      const program = resolveProgramArg(args);
       // Same array-spread bug as get-requirement-rules; see the note there.
       return okJson({
         items: cats as unknown[],
-        program: resolveProgramArg(args),
+        program,
         catalog_year: year,
-        _source: `Clemson University Online Catalog, ${year} edition (gc_advisor)`,
+        ...taggedNow(cats),
+        ...programGenEdRules(program, year),
+        _source: `Clemson University Online Catalog, ${year} edition (gc_advisor) + Banner section tags`,
       });
     } catch (e) {
       return err(

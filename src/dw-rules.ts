@@ -293,3 +293,16 @@ export function loadDwRules(
   cache.set(hit.file, { mtimeMs, rules });
   return rules;
 }
+
+/** One Degree Works option in words: "any GLCH course numbered 1000–2999". */
+export function describeDwOption(o: DwOption): string {
+  const tag = o.attributes.length ? `${o.attributes.join(" or ")} ` : "";
+  const subj = o.subject === "@" ? "" : `${o.subject} `;
+  const nums =
+    o.number === "@"
+      ? ""
+      : o.numberEnd
+        ? ` numbered ${o.number}–${o.numberEnd}`
+        : ` ${o.number}`;
+  return `any ${tag}${subj}course${nums}${o.resident ? ", taken at Clemson" : ""}`;
+}

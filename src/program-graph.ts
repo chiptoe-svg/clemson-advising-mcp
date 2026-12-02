@@ -19,7 +19,12 @@ import {
   getRegistrarRequirements,
   type ProgramPlan,
 } from "./catalog-read.js";
-import { loadDwRules, type DwOption, type DwRule } from "./dw-rules.js";
+import {
+  describeDwOption,
+  loadDwRules,
+  type DwOption,
+  type DwRule,
+} from "./dw-rules.js";
 import {
   courseCodes,
   evaluate,
@@ -797,19 +802,6 @@ function bindingLeaves(
       for (const x of bindingLeaves(c, bound, chainOf, inPlan, required))
         if (!out.includes(x)) out.push(x);
   return out;
-}
-
-/** One Degree Works option in words: "any GLCH course numbered 1000–2999". */
-function describeDwOption(o: DwOption): string {
-  const tag = o.attributes.length ? `${o.attributes.join(" or ")} ` : "";
-  const subj = o.subject === "@" ? "" : `${o.subject} `;
-  const nums =
-    o.number === "@"
-      ? ""
-      : o.numberEnd
-        ? ` numbered ${o.number}–${o.numberEnd}`
-        : ` ${o.number}`;
-  return `any ${tag}${subj}course${nums}${o.resident ? ", taken at Clemson" : ""}`;
 }
 
 function otherWays(r: Record<string, unknown>): string[] {

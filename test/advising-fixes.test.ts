@@ -343,3 +343,21 @@ test("a course in neither the catalog nor any schedule is still an error", async
   })) as CallToolResult;
   assert.equal(r.isError, true);
 });
+
+// Logic review: get-gen-ed answered one catalog year's lists and said the
+// answer never varies by program. Courses tagged now count (Chip), and a
+// program can narrow a gen-ed (GC: a 3000-level Global Challenges course).
+test("get-gen-ed names courses tagged now that the year's list lacks, and the program's own gen-ed rules", async () => {
+  const { genEd } = await import("../src/mcp-tools/catalog.ts");
+  const r = (await genEd.handler({
+    catalog_year: "2025-2026",
+    program: GC,
+  })) as CallToolResult;
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.equal(b.tagged_now.term, "202701");
+  assert.deepEqual(b.tagged_now.areas.NONL.not_on_list, ["PHIL 1010"]);
+  assert.deepEqual(b.tagged_now.areas.GLCH.not_on_list, []);
+  const glch = b.program_rules.find((x: any) => /#2 -3000 level/.test(x.label));
+  assert.ok(glch.accepts.some((a: string) => /GLCH course numbered 3000–4999/.test(a)));
+});

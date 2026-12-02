@@ -171,7 +171,9 @@ Details for one course (`course_code`, e.g. `GC 3010`: description,
 prerequisites, corequisites, restrictions, credits) or one section (`crn`).
 Corequisites come from the catalog's structured field; a course with none
 listed returns an empty list rather than an inferred one. Not a search. Live
-(reads Banner).
+(reads Banner). A course the catalog database lacks but Banner offers (the
+catalog lags new courses) answers from the schedule — `in_catalog: false` and
+`in_schedule` with term, title, credit hours, cross-list and tags.
 
 #### `get-course-facts`
 
@@ -471,7 +473,11 @@ for the term, else the newest catalog's gen-ed lists. Each answer carries its
 catalog page, cited as a one-word link. The student's own audit is the final
 word. Without `program`, it answers only the university-wide gen-ed areas
 (LIT, NONL, NSWL, SOSC, GLCH) each course counts for, from its Banner section
-tags (the best measure in a vacuum) — a program may still narrow them.
+tags (the best measure in a vacuum) — a program may still narrow them. For a
+program or year with no Degree Works export (Pre-Business; catalog years
+before 2023-24) it answers from the catalog plan and named requirements
+(`rules_from: catalog`), a gen-ed slot going by the course's tag. Minimum
+grades are named (`min_grade`), and `term` may be given in words.
 
 #### `get-program-graph`
 
@@ -507,8 +513,11 @@ Works still decides what counts.
 Clemson's General Education requirements for a catalog year: six categories
 (Communication, Mathematics, Natural Sciences with Lab, Arts and Humanities,
 Social Sciences, Global Challenges) with minimum credits, allowed courses,
-constraint rules, and learning outcomes. University-wide; does not vary by
-program.
+constraint rules, and learning outcomes. `tagged_now` lists, per area, the
+courses Banner tags in the newest term that the year's list lacks — a course
+tagged when taken counts regardless of catalog year. With `program`,
+`program_rules` gives the program's own Degree Works gen-ed rules, which may
+narrow an area.
 
 #### `list-courses`
 
@@ -526,13 +535,18 @@ year — searching **both** the semester plan and the named requirement rules.
 The only tool that covers both stores, which is what makes its `found: false`
 meaningful; a not-found from either of the two tools above alone is not
 evidence of absence. This tool exists because an advisor once asked what the
-PCID requirement was and was told, wrongly, that there wasn't one.
+PCID requirement was and was told, wrongly, that there wasn't one. For a
+course code it also gives `can_count_for` — what the program's rules admit
+(the same check as `check-course-requirements`) — so a gen-ed course no plan
+names is not reported absent.
 
 #### `get-course`
 
 One course's catalog entry — title, credits, description — by code. The
 catalog entry, not a class section; for meeting times or seats use the
 schedule server. An unreadable catalog is an error here, never `found: false`.
+A course the catalog lacks but Banner offers keeps `found: false` and adds
+`in_schedule` (term, title, credit hours, cross-list, tags).
 
 #### `get-program-requirements`
 

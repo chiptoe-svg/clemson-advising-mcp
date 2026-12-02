@@ -1376,3 +1376,48 @@ export function scheduleCourseFacts(code: string): {
   }
   return null;
 }
+
+/**
+ * The courses carrying each tag in the newest held term whose tags were read
+ * in full (logic review 2026-12-02: a catalog year's gen-ed list misses
+ * courses tagged since; Chip: the current tag counts regardless of year).
+ */
+export function coursesTagged(
+  tags: readonly string[],
+): { term: string; courses: Record<string, string[]> } | null {
+  let held: string[];
+  try {
+    held = fs
+      .readdirSync(scheduleDir())
+      .filter((f) => /^\d{6}\.db$/.test(f))
+      .map((f) => f.slice(0, 6))
+      .sort()
+      .reverse();
+  } catch {
+    return null;
+  }
+  for (const t of held) {
+    const db = openScheduleDb(t);
+    if (!db) continue;
+    try {
+      if (!attributesRecorded(db)) continue;
+      const rows = db
+        .prepare(
+          `SELECT DISTINCT a.code AS tag, s.subject_course AS course
+             FROM section_attributes a JOIN sections s
+               ON s.crn = a.crn AND s.term = a.term
+            WHERE a.term = ? AND a.code IN (${tags.map(() => "?").join(",")})
+            ORDER BY s.subject_course`,
+        )
+        .all(t, ...tags) as { tag: string; course: string }[];
+      const courses: Record<string, string[]> = {};
+      for (const tag of tags) courses[tag] = [];
+      for (const r of rows)
+        courses[r.tag].push(r.course.replace(/^([A-Z]+)(\d)/, "$1 $2"));
+      return { term: t, courses };
+    } finally {
+      db.close();
+    }
+  }
+  return null;
+}
