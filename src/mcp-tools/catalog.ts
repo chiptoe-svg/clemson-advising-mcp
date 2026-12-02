@@ -19,6 +19,7 @@ import {
   listProgramOptions,
   normalizeCourseCode,
 } from "../catalog-read.js";
+import { checkCourses } from "./check-course-requirements.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
 import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
@@ -503,21 +504,52 @@ export const findCourseInProgram: McpToolDefinition = {
         credits: r.credits,
       }));
 
+      // What the program's rules admit, not only where the plan names the
+      // course: a GLCH course is in no plan yet counts (logic review
+      // 2026-12-02, HUM 3060). The same answer check-course-requirements gives.
+      const admits = subjectOnly
+        ? null
+        : checkCourses([withSpace], program, year, undefined, {});
+      const canCountFor =
+        admits && !("error" in admits)
+          ? (
+              admits.courses[0]?.counts_for as {
+                label: string;
+                verdict: string;
+                reason: string;
+              }[]
+            )
+              .filter((x) => x.verdict !== "no")
+              .map((x) => ({
+                label: x.label,
+                verdict: x.verdict,
+                reason: x.reason,
+              }))
+          : [];
+      const named = plan_appearances.length > 0 || ruleRows.length > 0;
+
       return okJson({
         query: withSpace,
         matched_as: subjectOnly ? "subject_prefix" : "course_code",
         program,
         catalog_year: year,
-        found: plan_appearances.length > 0 || ruleRows.length > 0,
+        found: named,
         plan_appearances,
         requirement_rule_mentions: ruleRows.map((r) => ({
           slot_type: r.slot_type,
           rule: r.rule,
         })),
-        _note:
-          plan_appearances.length === 0 && ruleRows.length === 0
-            ? `"${withSpace}" does not appear in ${program} for ${year}. This search covered BOTH the semester plan and the requirement rules, so this absence is authoritative for this program/year.`
-            : undefined,
+        ...(admits && !("error" in admits)
+          ? { can_count_for: canCountFor, rules_from: admits.rules_from }
+          : {}),
+        _note: named
+          ? undefined
+          : canCountFor.length > 0
+            ? `"${withSpace}" is not named in ${program}'s ${year} plan or requirement rules, but the program's rules admit it: see can_count_for (check-course-requirements gives the full answer).`
+            : `"${withSpace}" does not appear in ${program} for ${year}. This search covered BOTH the semester plan and the requirement rules` +
+              (subjectOnly
+                ? "."
+                : ", and no requirement of the program admits it without a substitution."),
         _source: `Clemson University Online Catalog, ${year} edition (gc_advisor)`,
       });
     } catch (e) {

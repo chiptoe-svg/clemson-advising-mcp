@@ -291,3 +291,23 @@ test("the plan's slot name reaches Degree Works' own rule where it is held", asy
   assert.match(b.registrar_requirement.label, /GENERAL EDUCATION - Global Challenges/);
   assert.ok(b.courses.some((c: any) => c.course === "HIST 3210"));
 });
+
+// Logic review: find-course-in-program called a course's absence from the
+// plan "authoritative" while Degree Works' rules admit it (HUM 3060, GC).
+test("find-course-in-program reports what the rules admit, not an authoritative absence", async () => {
+  const { findCourseInProgram } = await import("../src/mcp-tools/catalog.ts");
+  const r = (await findCourseInProgram.handler({
+    course: "HIST 3210",
+    program: GC,
+    catalog_year: "2025-2026",
+  })) as CallToolResult;
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.equal(b.found, false);
+  assert.ok(
+    b.can_count_for.some(
+      (x: any) => /Global Challenges/.test(x.label) && x.verdict === "yes",
+    ),
+  );
+  assert.doesNotMatch(b._note, /authoritative/);
+});

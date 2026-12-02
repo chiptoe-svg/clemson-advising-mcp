@@ -226,116 +226,15 @@ export const checkCourseRequirements: McpToolDefinition = {
       typeof args.catalog_year === "string" && args.catalog_year.trim()
         ? args.catalog_year.trim()
         : undefined;
-    const source = programRules(args.program, askedYear);
-    if ("error" in source) return err(source.error);
-    const { program, year, rules, from } = source;
-
-    const banner = courseTags(codes, term);
-    const catalogFacts = getGcRequirementFacts(year, program, codes);
-    const facts = {
-      ...catalogFacts,
-      genEdLists: withDwAttributeLists(catalogFacts.genEdLists),
-    };
-    const genEd = genEdPage();
-
-    const courses = codes.map((code) => {
-      const fromCaller = callerTags[code];
-      const fromBanner = banner.get(code);
-      const f: CourseFacts = fromCaller
-        ? {
-            tags: fromCaller,
-            tagSource: "caller",
-            genEdLists: facts.genEdLists,
-          }
-        : fromBanner
-          ? {
-              tags: fromBanner.tags,
-              tagSource: "banner",
-              genEdLists: facts.genEdLists,
-            }
-          : { tags: null, tagSource: null, genEdLists: facts.genEdLists };
-      // A gen-ed "maybe" (the course lacks the tag; only a program
-      // substitution could make it count) would otherwise sit on every
-      // course for every gen-ed rule (smoke test 2026-12-02: 4,058 of 4,085
-      // catalog courses for Literature). Kept, never "no" (Chip), but apart.
-      const ifSubstituted: string[] = [];
-      const countsFor = rules.flatMap((r) => {
-        const v = matchCourse(r, code, f);
-        if (!v) return [];
-        const opt = v.option === undefined ? undefined : r.options[v.option];
-        // Only when the course's tags are known: with none at all the maybe
-        // is a real unknown and stays in counts_for.
-        if (
-          v.verdict === "maybe" &&
-          opt?.attributes.length &&
-          f.tags !== null
-        ) {
-          ifSubstituted.push(r.label);
-          return [];
-        }
-        const catalog = opt?.attributes.length ? genEd : facts.programUrl;
-        const grade = letterGrade(opt?.minGrade ?? r.minGrade);
-        return [
-          {
-            id: r.id,
-            label: r.label,
-            verdict: v.verdict,
-            reason: grade
-              ? `${v.reason} (minimum grade ${grade})`
-              : v.reason,
-            need: r.need,
-            unit: r.unit,
-            shared: r.shared,
-            ...(r.group
-              ? {
-                  choose: `${r.group.needed} of the ${r.group.of} options in "${r.group.label}" are needed`,
-                }
-              : {}),
-            ...(grade ? { min_grade: grade } : {}),
-            sources: catalog ? { catalog } : {},
-          },
-        ];
-      });
-      // In neither the catalog nor any held term: likely a typo. Say so
-      // rather than answer as for a real course (final review, Important 3).
-      const known = !!facts.courseUrls[code] || !!fromBanner;
-      return {
-        course: code,
-        ...(known
-          ? {}
-          : {
-              known: false,
-              note:
-                `${code} is not in the catalog or any held term's schedule — ` +
-                "check the code before relying on this answer",
-            }),
-        tags_from: fromCaller
-          ? "caller"
-          : fromBanner
-            ? `banner ${fromBanner.term}`
-            : "catalog list",
-        ...(facts.courseUrls[code] ? { catalog: facts.courseUrls[code] } : {}),
-        counts_for: countsFor,
-        ...(ifSubstituted.length ? { if_substituted: ifSubstituted } : {}),
-      };
-    });
-    return okJson({
-      program,
-      catalog_year: year,
-      rules_from: from,
-      ...(term ? { term } : {}),
-      courses,
-      _note:
-        from === "catalog"
-          ? `No Degree Works export is held for ${program} ${year}, so this ` +
-            "is read from the catalog plan and its named requirements; gen-ed " +
-            "slots go by the course's Banner tags. The student's audit is the " +
-            "final word. An empty counts_for means no catalog requirement " +
-            "names the course."
-          : "can count for = Degree Works' rule admits the course; the student's " +
-            "audit places it. An empty counts_for means no requirement of this " +
-            "program admits it without a substitution.",
-    });
+    const answer = checkCourses(
+      codes,
+      String(args.program),
+      askedYear,
+      term,
+      callerTags,
+    );
+    if ("error" in answer) return err(String(answer.error));
+    return okJson(answer);
   },
 };
 
@@ -422,6 +321,128 @@ function genEdOnly(
       "answers are listed: an area not listed is not shown by the course's " +
       "tags or the gen-ed list — a maybe (a substitution could allow it), " +
       "never a no.",
+  };
+}
+
+/** What each course can count for in a program: Degree Works' rules where
+ *  held, else the catalog's. Shared by check-course-requirements and
+ *  find-course-in-program, so the two never disagree (logic review). */
+export function checkCourses(
+  codes: string[],
+  program_: string,
+  askedYear: string | undefined,
+  term: string | undefined,
+  callerTags: Record<string, string[]>,
+) {
+  const source = programRules(program_, askedYear);
+  if ("error" in source) return { error: source.error };
+  const { program, year, rules, from } = source;
+
+  const banner = courseTags(codes, term);
+  const catalogFacts = getGcRequirementFacts(year, program, codes);
+  const facts = {
+    ...catalogFacts,
+    genEdLists: withDwAttributeLists(catalogFacts.genEdLists),
+  };
+  const genEd = genEdPage();
+
+  const courses = codes.map((code) => {
+    const fromCaller = callerTags[code];
+    const fromBanner = banner.get(code);
+    const f: CourseFacts = fromCaller
+      ? {
+          tags: fromCaller,
+          tagSource: "caller",
+          genEdLists: facts.genEdLists,
+        }
+      : fromBanner
+        ? {
+            tags: fromBanner.tags,
+            tagSource: "banner",
+            genEdLists: facts.genEdLists,
+          }
+        : { tags: null, tagSource: null, genEdLists: facts.genEdLists };
+    // A gen-ed "maybe" (the course lacks the tag; only a program
+    // substitution could make it count) would otherwise sit on every
+    // course for every gen-ed rule (smoke test 2026-12-02: 4,058 of 4,085
+    // catalog courses for Literature). Kept, never "no" (Chip), but apart.
+    const ifSubstituted: string[] = [];
+    const countsFor = rules.flatMap((r) => {
+      const v = matchCourse(r, code, f);
+      if (!v) return [];
+      const opt = v.option === undefined ? undefined : r.options[v.option];
+      // Only when the course's tags are known: with none at all the maybe
+      // is a real unknown and stays in counts_for.
+      if (
+        v.verdict === "maybe" &&
+        opt?.attributes.length &&
+        f.tags !== null
+      ) {
+        ifSubstituted.push(r.label);
+        return [];
+      }
+      const catalog = opt?.attributes.length ? genEd : facts.programUrl;
+      const grade = letterGrade(opt?.minGrade ?? r.minGrade);
+      return [
+        {
+          id: r.id,
+          label: r.label,
+          verdict: v.verdict,
+          reason: grade
+            ? `${v.reason} (minimum grade ${grade})`
+            : v.reason,
+          need: r.need,
+          unit: r.unit,
+          shared: r.shared,
+          ...(r.group
+            ? {
+                choose: `${r.group.needed} of the ${r.group.of} options in "${r.group.label}" are needed`,
+              }
+            : {}),
+          ...(grade ? { min_grade: grade } : {}),
+          sources: catalog ? { catalog } : {},
+        },
+      ];
+    });
+    // In neither the catalog nor any held term: likely a typo. Say so
+    // rather than answer as for a real course (final review, Important 3).
+    const known = !!facts.courseUrls[code] || !!fromBanner;
+    return {
+      course: code,
+      ...(known
+        ? {}
+        : {
+            known: false,
+            note:
+              `${code} is not in the catalog or any held term's schedule — ` +
+              "check the code before relying on this answer",
+          }),
+      tags_from: fromCaller
+        ? "caller"
+        : fromBanner
+          ? `banner ${fromBanner.term}`
+          : "catalog list",
+      ...(facts.courseUrls[code] ? { catalog: facts.courseUrls[code] } : {}),
+      counts_for: countsFor,
+      ...(ifSubstituted.length ? { if_substituted: ifSubstituted } : {}),
+    };
+  });
+  return {
+    program,
+    catalog_year: year,
+    rules_from: from,
+    ...(term ? { term } : {}),
+    courses,
+    _note:
+      from === "catalog"
+        ? `No Degree Works export is held for ${program} ${year}, so this ` +
+          "is read from the catalog plan and its named requirements; gen-ed " +
+          "slots go by the course's Banner tags. The student's audit is the " +
+          "final word. An empty counts_for means no catalog requirement " +
+          "names the course."
+        : "can count for = Degree Works' rule admits the course; the student's " +
+          "audit places it. An empty counts_for means no requirement of this " +
+          "program admits it without a substitution.",
   };
 }
 
