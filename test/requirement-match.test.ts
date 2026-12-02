@@ -172,7 +172,54 @@ test("an unreadable course code matches nothing", () => {
 });
 
 test("a code written without the space is read the same", () => {
-  const r = matchCourse(lit, "engl2120", facts({ genEdLists: { LIT: ["ENGL 2120"] } }));
+  const r = matchCourse(
+    lit,
+    "engl2120",
+    facts({ genEdLists: { LIT: ["ENGL 2120"] } }),
+  );
   assert.equal(r?.verdict, "yes");
   assert.match(r!.reason, /^ENGL 2120 /);
+});
+
+// Cob_advisor's review of 87438fc: a shape the matcher can't read must never
+// fall silent, because silence reads as "can't count".
+test("a lettered number in a rule matches exactly that course", () => {
+  const r = rule([opt({ subject: "HON", number: "2030H" })]);
+  assert.equal(matchCourse(r, "HON 2030H", facts())?.verdict, "yes");
+  assert.equal(matchCourse(r, "HON 2030", facts()), null);
+});
+
+test("an option number Degree Works wrote oddly is maybe, never silence", () => {
+  for (const n of ["4950.", "4150*", "3@"]) {
+    const r = rule([opt({ subject: "WS", number: n })]);
+    const m = matchCourse(r, "WS 4950", facts());
+    assert.equal(m?.verdict, "maybe", n);
+    assert.match(m!.reason, /not understood/, n);
+  }
+  // A different subject still can't count.
+  assert.equal(
+    matchCourse(
+      rule([opt({ subject: "WS", number: "4950." })]),
+      "GC 4400",
+      facts(),
+    ),
+    null,
+  );
+});
+
+test("a rule with no option the matcher understands is maybe", () => {
+  assert.equal(matchCourse(rule([]), "GC 4400", facts())?.verdict, "maybe");
+  const pseudo = rule([opt({ subject: "@PSEUDO", number: "@" })]);
+  const m = matchCourse(pseudo, "GC 4400", facts());
+  assert.equal(m?.verdict, "maybe");
+  assert.match(m!.reason, /not understood/);
+});
+
+test("catalog list entries are normalized like course codes", () => {
+  const r = matchCourse(
+    lit,
+    "ENGL 2120",
+    facts({ genEdLists: { LIT: ["engl2120"] } }),
+  );
+  assert.equal(r?.verdict, "yes");
 });

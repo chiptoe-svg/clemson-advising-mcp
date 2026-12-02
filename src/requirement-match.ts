@@ -60,16 +60,43 @@ function parse(
   };
 }
 
-function inRange(
+type Where = "in" | "out" | "unknown";
+
+/** Whether Degree Works' subject/number shape is one this file reads:
+ *  "@", four digits, or four digits and a letter ("2030H"). Anything else
+ *  ("4950.", "4150*", "@PSEUDO") is reported, never silently skipped. */
+const SUBJECT = /^(@|[A-Za-z]{2,4})$/;
+const NUMBER = /^(@|\d{4}[A-Za-z]?)$/;
+function understood(o: {
+  subject: string;
+  number: string;
+  numberEnd: string | null;
+}): boolean {
+  return (
+    SUBJECT.test(o.subject) &&
+    NUMBER.test(o.number) &&
+    (o.numberEnd === null || /^\d{4}$/.test(o.numberEnd))
+  );
+}
+
+function where(
   o: { subject: string; number: string; numberEnd: string | null },
-  c: { subject: string; num: number },
-): boolean {
-  if (o.subject !== "@" && o.subject.toUpperCase() !== c.subject) return false;
-  if (o.number === "@") return true;
+  c: { subject: string; num: number; code: string },
+): Where {
+  if (!SUBJECT.test(o.subject)) return "unknown";
+  if (o.subject !== "@" && o.subject.toUpperCase() !== c.subject) return "out";
+  if (!understood(o)) return "unknown";
+  if (o.number === "@") return "in";
+  if (/[A-Za-z]$/.test(o.number))
+    return `${c.subject} ${o.number.toUpperCase()}` === c.code ? "in" : "out";
   const lo = Number(o.number);
-  if (!Number.isFinite(lo)) return false;
   const hi = o.numberEnd ? Number(o.numberEnd) : lo;
-  return c.num >= lo && c.num <= hi;
+  return c.num >= lo && c.num <= hi ? "in" : "out";
+}
+
+/** "engl2120" and "ENGL 2120" alike, for list membership. */
+function norm(code: string): string {
+  return parse(code)?.code ?? code.trim().toUpperCase();
 }
 
 const show = (o: {
@@ -89,16 +116,32 @@ export function matchCourse(
   if (!c) return null;
   const code = c.code;
 
-  const ex = rule.except.find((e) => inRange(e, c));
+  const ex = rule.except.find((e) => where(e, c) === "in");
   if (ex)
     return {
       verdict: "no",
       reason: `${code} is excluded by name (except ${show(ex)})`,
     };
 
+  if (rule.options.length === 0)
+    return {
+      verdict: "maybe",
+      reason: "rule not understood (no course options); check the audit",
+    };
+
   let best: Verdict | null = null;
   rule.options.forEach((o, i) => {
-    if (best?.verdict === "yes" || !inRange(o, c)) return;
+    if (best?.verdict === "yes") return;
+    const w = where(o, c);
+    if (w === "out") return;
+    if (w === "unknown") {
+      best = {
+        verdict: "maybe",
+        reason: `option ${show(o)} not understood; check the audit`,
+        option: i,
+      };
+      return;
+    }
     if (o.attributes.length === 0) {
       best = { verdict: "yes", reason: `${code} is in ${show(o)}`, option: i };
       return;
@@ -127,7 +170,7 @@ export function matchCourse(
       return;
     }
     const listed = o.attributes.find((a) =>
-      (facts.genEdLists[a] ?? []).includes(code),
+      (facts.genEdLists[a] ?? []).some((x) => norm(x) === code),
     );
     best = listed
       ? {
