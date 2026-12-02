@@ -542,8 +542,13 @@ as the schedule tools. Prerequisite eligibility is **three-valued** —
 rule cannot be decided from structured data (it contains an OR, a grade
 minimum, a standing or consent gate, or did not parse), and the caller is told
 to read `prereqText` rather than report the student ineligible. Roughly a third
-of Clemson courses with prerequisites fall in that class. An unknown
-requirement name returns the valid slot list. `completed_courses` is the one
+of Clemson courses with prerequisites fall in that class. Besides the catalog's
+slots it fills any Degree Works requirement by name or id. Answers list whole
+courses, ranked — courses that also count for another requirement first, then
+prerequisites met, then open seats — a page at a time (`limit`, `offset`) with
+a by-subject breakdown of the rest; a busy course shows its most open sections;
+a requirement that admits any course answers in one line until `subjects`
+narrows it. An unknown requirement name returns the valid names. `completed_courses` is the one
 student-shaped input: course codes only, used for gating, never stored. Reads
 both the catalog and the term snapshot.
 

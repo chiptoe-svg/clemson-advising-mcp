@@ -263,8 +263,16 @@ export function makeFindRequirementSections(
         "cannot decide; an unknown name returns both lists — and program, " +
         "which has no default. Optional: catalog_year (defaults to the " +
         "program's latest), completed_courses, fits_around_crns, days, " +
-        "no_meeting_before, no_meeting_after, exclude_days, open_seats_only. " +
-        "Term is optional — defaults to the current registration term.",
+        "no_meeting_before, no_meeting_after, exclude_days, open_seats_only, " +
+        "subjects (narrow to subject codes). Answers list whole COURSES, " +
+        "ranked — those that also count for another requirement " +
+        "(also_counts_for) first, then prerequisites met, then open seats — " +
+        "the top `limit` (default 12) with their sections; `more` and " +
+        "`offset` page on and by_subject says where the rest are, so ask " +
+        "the student for a preference rather than listing everything. A " +
+        "course with many sections shows its most open few. A requirement " +
+        "that admits any course (open_rule) answers in one line: ask for " +
+        "subjects. Term is optional — defaults to the current registration term.",
       inputSchema: {
         type: "object" as const,
         properties: {
