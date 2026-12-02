@@ -18,6 +18,7 @@ import {
   catalogYearsFor,
   getGcRequirementFacts,
 } from "../gc-curriculum.js";
+import { doubleCountingNote } from "../double-counting.js";
 import { GEN_ED_AREAS } from "../gen-ed-areas.js";
 import { parseTermCode } from "../term-resolve.js";
 import { matchCourse, type CourseFacts } from "../requirement-match.js";
@@ -133,7 +134,11 @@ export const checkCourseRequirements: McpToolDefinition = {
       "What each course CAN count for in a program, checked against the " +
       "registrar's own Degree Works rules (not the catalog plan): every " +
       "requirement it can count for, with need + unit (1 class vs 3 credits " +
-      "are not the same) and whether it may also count elsewhere (shared). " +
+      "are not the same), its layer (gen-ed, major, concentration, minor, " +
+      "reach: a course fills one requirement per layer and at most two in " +
+      "all, by the catalog year's double-counting policy — see " +
+      "double_counting) and shared (false = Degree Works lets the course " +
+      "count nowhere else). " +
       "verdict yes = it can count; maybe = the data cannot decide (the reason " +
       "says why); no = the rule excludes it by name. if_substituted names " +
       "gen-ed requirements the course lacks the tag for — only a program " +
@@ -397,7 +402,11 @@ export function checkCourses(
           reason: grade ? `${v.reason} (minimum grade ${grade})` : v.reason,
           need: r.need,
           unit: r.unit,
-          shared: r.shared,
+          // Double counting goes by layer (Chip, 2026-12-02): shared = this
+          // rule may share its course with another layer; false only for
+          // Degree Works' DontShare.
+          layer: r.layer ?? "major",
+          shared: !r.dontShare,
           ...(r.group
             ? {
                 choose: `${r.group.needed} of the ${r.group.of} options in "${r.group.label}" are needed`,
@@ -436,6 +445,7 @@ export function checkCourses(
     catalog_year: year,
     rules_from: from,
     ...(term ? { term } : {}),
+    double_counting: doubleCountingNote(year),
     courses,
     _note:
       from === "catalog"

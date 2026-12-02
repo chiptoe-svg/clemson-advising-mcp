@@ -1,0 +1,112 @@
+// Double counting by layer (Chip, 2026-12-02): a course meets at most one
+// requirement in each layer (gen-ed, major, concentration, minor); across
+// layers it may count, as the catalog's Double-Counting of Coursework Policy
+// for the student's catalog year allows — and never for more than two
+// requirements in all.
+import assert from "node:assert/strict";
+import test from "node:test";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { sharePolicy } from "../src/double-counting.ts";
+import { loadDwRules } from "../src/dw-rules.ts";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+test("two requirements of one layer never share (2022-23 on)", () => {
+  assert.equal(sharePolicy("gen-ed", "gen-ed", "2025-2026"), "no");
+  assert.equal(sharePolicy("major", "major", "2026-2027"), "no");
+  assert.equal(sharePolicy("minor", "minor", "2023-2024"), "no");
+});
+
+test("before 2022-23 two gen-ed requirements could share", () => {
+  assert.equal(sharePolicy("gen-ed", "gen-ed", "2021-2022"), "yes");
+});
+
+test("gen-ed shares with a major or a minor in every year", () => {
+  for (const y of ["2021-2022", "2024-2025", "2026-2027"]) {
+    assert.equal(sharePolicy("gen-ed", "major", y), "yes");
+    assert.equal(sharePolicy("minor", "gen-ed", y), "yes");
+  }
+});
+
+test("major and minor: allowed from 2026-27, the department's call before", () => {
+  assert.equal(sharePolicy("major", "minor", "2026-2027"), "yes");
+  assert.equal(sharePolicy("major", "minor", "2025-2026"), "department");
+});
+
+test("a major and its concentration never share from 2026-27", () => {
+  assert.equal(sharePolicy("major", "concentration", "2026-2027"), "no");
+});
+
+test("the REACH Act course may count in any part of the program", () => {
+  assert.equal(sharePolicy("reach", "major", "2025-2026"), "yes");
+  assert.equal(sharePolicy("gen-ed", "reach", "2026-2027"), "yes");
+});
+
+test("Degree Works rules carry their layer", () => {
+  const rules = loadDwRules(
+    "Graphic Communications, BS",
+    "2025-2026",
+    path.join(HERE, "fixtures", "dw-whatif"),
+  )!;
+  const layer = (id: string) => rules.find((r) => r.id === id)!.layer;
+  assert.equal(layer("17"), "gen-ed"); // Arts and Humanities (Literature)
+  assert.equal(layer("24-1"), "gen-ed"); // Oral Communication › AS Cluster
+  assert.equal(layer("40"), "major"); // Marketing Elective
+  assert.equal(layer("12-1"), "reach"); // SC REACH Act
+});
+
+test("a block's title decides its layer when its type is lost (PDF audits)", async () => {
+  const { layerOf } = await import("../src/double-counting.ts");
+  assert.equal(layerOf(["Minor in Business Administration", "Electives"], "OTHER"), "minor");
+  assert.equal(layerOf(["Concentration in Finance", "Core"], "OTHER"), "concentration");
+  assert.equal(layerOf(["Major in Marketing", "GENERAL EDUCATION - Oral"], "OTHER"), "gen-ed");
+  assert.equal(layerOf(["Major in Marketing", "Marketing Elective"], "OTHER"), "major");
+});
+
+const rule = (id: string, label: string, layer: any, over: any = {}) => ({
+  id,
+  label,
+  dwLabel: label,
+  need: 3,
+  unit: "credits" as const,
+  options: [{ subject: "MGT", number: "4500", numberEnd: null, attributes: [], resident: false }],
+  except: [],
+  shared: true,
+  group: null,
+  parent: null,
+  branch: null,
+  layer,
+  ...over,
+});
+const facts = { tags: [], tagSource: "banner" as const, genEdLists: {} };
+
+test("two major rules marked shareable by Degree Works still do not share", async () => {
+  const { alsoCountsFor } = await import("../src/registrar-sections.ts");
+  const a = rule("1", "Business Strategy", "major");
+  const b = rule("2", "Management Elective", "major");
+  assert.deepEqual(alsoCountsFor([a, b], [a], "MGT 4500", facts, "2025-2026"), []);
+});
+
+test("a gen-ed and a major rule share; a DontShare rule never does", async () => {
+  const { alsoCountsFor } = await import("../src/registrar-sections.ts");
+  const ge = rule("1", "GENERAL EDUCATION - X", "gen-ed", { shared: false });
+  const maj = rule("2", "Major Course", "major", { shared: false });
+  const ds = rule("3", "Required Electives", "major", { dontShare: true });
+  assert.deepEqual(alsoCountsFor([ge, maj, ds], [ge], "MGT 4500", facts, "2025-2026"), [
+    "Major Course",
+  ]);
+});
+
+test("a major and a minor share only if the department allows, before 2026-27", async () => {
+  const { alsoCountsFor } = await import("../src/registrar-sections.ts");
+  const maj = rule("1", "Major Course", "major");
+  const min = rule("2", "Minor Course", "minor");
+  assert.deepEqual(alsoCountsFor([maj, min], [maj], "MGT 4500", facts, "2025-2026"), [
+    "Minor Course (if the department allows)",
+  ]);
+  assert.deepEqual(alsoCountsFor([maj, min], [maj], "MGT 4500", facts, "2026-2027"), [
+    "Minor Course",
+  ]);
+});
