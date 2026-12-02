@@ -158,9 +158,11 @@ per open slot → `check-conflicts` on the candidate set. For lab pairs, confirm
   snapshot to the catalog database, so a term with no snapshot yet (a newly
   opened term before the daily refresh) errors — retry after the next refresh.
   Besides the catalog's named slots it fills any Degree Works requirement of
-  the 8 programs whose rules are held ("Arts and Humanities (Literature)",
+  the programs whose rules are held ("Arts and Humanities (Literature)",
   "Global Challenges"); `check-course-requirements` says what one course can
-  count for. For other programs, use `search-classes` with course codes from
+  count for. Large answers are a ranked page (`more`, `offset`, `by_subject`):
+  ask the student for a subject or time preference instead of paging through
+  everything; an `open_rule` answer needs `subjects` before it lists sections. For other programs, use `search-classes` with course codes from
   `get-program-plan` or `get-program-requirements`.
 - **No standalone room tools on the advising surface.** Rooms are the
   `building_room` filter on `search-classes`. A room alone is enough

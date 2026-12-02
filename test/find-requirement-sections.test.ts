@@ -496,8 +496,15 @@ const EXPECTED_DESCRIPTION =
   "ns both lists — and program, which has no default. Optional: catalog_y" +
   "ear (defaults to the program's latest), completed_courses, fits_around" +
   "_crns, days, no_meeting_before, no_meeting_after, exclude_days, open_s" +
-  "eats_only. Term is optional — defaults to the current registration ter" +
-  "m.";
+  "eats_only, subjects (narrow to subject codes). Answers list whole COUR" +
+  "SES, ranked — those that also count for another requirement (also_coun" +
+  "ts_for) first, then prerequisites met, then open seats — the top `limi" +
+  "t` (default 12) with their sections; `more` and `offset` page on and b" +
+  "y_subject says where the rest are, so ask the student for a preference" +
+  " rather than listing everything. A course with many sections shows its" +
+  " most open few. A requirement that admits any course (open_rule) answe" +
+  "rs in one line: ask for subjects. Term is optional — defaults to the c" +
+  "urrent registration term.";
 
 test("registered with the exact kebab-case name and the verbatim brief description", () => {
   assert.equal(findRequirementSections.tool.name, "find-requirement-sections");
@@ -883,18 +890,20 @@ test("total_matched reflects the merged section count", async () => {
 // narrowedCourses: a single explicit course exceeding NARROW_THRESHOLD
 // ---------------------------------------------------------------------------
 
-test("a course offering more sections than NARROW_THRESHOLD is omitted and noted, not silently dropped", async () => {
+test("a course offering more sections than NARROW_THRESHOLD is summarised with its most open few", async () => {
   const out = await call({
     requirement: "Narrow Test Requirement",
     completed_courses: [],
     program: PROGRAM,
   });
-  // GC 3050 is the requirement's only explicit course, and it needs_narrowing
-  // (16 sections > NARROW_THRESHOLD) — so merged ends up empty rather than
-  // silently dropping those 16 sections with no explanation.
-  assert.equal(out.sections.length, 0);
-  assert.match(out.note, /GC 3050/);
-  assert.match(out.note, /more sections than can be listed/);
+  // GC 3050 has 16 sections (> 15). Since 2026-12-02 (Chip: never drop a
+  // course without saying so) it is listed with its 5 most open sections and
+  // a summary entry, instead of being omitted with a note.
+  assert.equal(out.sections.length, 5);
+  assert.equal(out.courses.length, 1);
+  assert.equal(out.courses[0].course, "GC 3050");
+  assert.equal(out.courses[0].sections_total, 16);
+  assert.match(out.note, /GC 3050 \(16 sections\)/);
 });
 
 // --- three-state prereq eligibility (2026-08-28) ----------------------------

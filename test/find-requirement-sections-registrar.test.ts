@@ -78,7 +78,7 @@ writeScheduleDb({
   term: TERM,
   termDescription: "Spring 2027",
   fetchedAt: "2026-12-02T00:00:00Z",
-  sectionCount: 6,
+  sectionCount: 68,
   sections: [
     sec("11", "ENGL2120", ["LIT", "CCA"]),
     sec("12", "PHIL1010", ["NONL"]),
@@ -86,6 +86,12 @@ writeScheduleDb({
     sec("14", "COMM1500", []),
     sec("15", "AS1090", []),
     sec("16", "MKT3030", ["GLCH"]),
+    sec("17", "HIST3210", ["GLCH"]),
+    // 61 courses that can count for MAJOR REQUIREMENT I (ECON 3160:4999):
+    // more than the old 60-course refusal.
+    ...Array.from({ length: 61 }, (_, i) =>
+      sec(`9${String(i).padStart(3, "0")}`, `ECON${3160 + i}`, []),
+    ),
   ],
 });
 
@@ -94,16 +100,17 @@ const { findRequirementSections } =
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 const text = (r: CallToolResult) => (r.content[0] as { text: string }).text;
-async function call(requirement: string) {
+async function call(requirement: string, extra: Record<string, unknown> = {}) {
   return (await findRequirementSections.handler({
     requirement,
     program: PROGRAM,
     term: TERM,
     completed_courses: [],
+    ...extra,
   })) as CallToolResult;
 }
-async function ok(requirement: string) {
-  const r = await call(requirement);
+async function ok(requirement: string, extra: Record<string, unknown> = {}) {
+  const r = await call(requirement, extra);
   assert.equal(r.isError, undefined, text(r));
   return JSON.parse(text(r));
 }
@@ -135,7 +142,7 @@ test("a group option, and the group itself, each fill from their own courses", a
 });
 
 test("a Degree Works id works as the name", async () => {
-  assert.deepEqual(courses(await ok("21-1")), ["MKT3030"]);
+  assert.deepEqual(courses(await ok("21-1")), ["HIST3210", "MKT3030"]);
 });
 
 // The catalog slot list in this message is covered by
@@ -161,4 +168,83 @@ test("a name matching two different requirements asks which", async () => {
 test("maybe_count leaves out courses whose tags are known", async () => {
   const b = await ok("Arts and Humanities (Literature)");
   assert.equal(b.registrar_requirement.maybe_count, 0);
+});
+
+// --- Task 3: open rules, no size refusal -------------------------------------
+test("an open rule answers in one line without subjects", async () => {
+  const b = await ok("Required Electives");
+  assert.equal(b.open_rule, true);
+  assert.match(b.accepts, /0001–4999/);
+  assert.match(b.accepts, /5000–6999/);
+  assert.equal("sections" in b, false);
+});
+
+test("an open rule with subjects lists those courses", async () => {
+  const b = await ok("Required Electives", { subjects: ["GC"] });
+  assert.equal("open_rule" in b, false);
+  assert.deepEqual(courses(b), ["GC4070"]);
+});
+
+test("days alone keep the one-line answer and ask for a subject", async () => {
+  const b = await ok("Required Electives", { exclude_days: ["M"] });
+  assert.equal(b.open_rule, true);
+  assert.match(b.next, /subject/);
+});
+
+test("more than 60 qualifying courses is ranked, not refused", async () => {
+  const b = await ok("MAJOR REQUIREMENT I");
+  assert.equal(b.courses.length, 12);
+  assert.equal(b.more, 49);
+});
+
+// --- Task 4: counts twice ------------------------------------------------------
+const entry = (b: any, code: string) =>
+  b.courses.find((c: any) => c.course === code);
+
+test("a course that also counts for a major rule ranks first under a shared requirement", async () => {
+  const b = await ok("21-1");
+  assert.equal(b.courses[0].course, "MKT 3030");
+  assert.deepEqual(entry(b, "MKT 3030").also_counts_for, [
+    "Marketing Elective (3 Cr)",
+  ]);
+  // HIST 3210 also fits only the open Required Electives: not "counts twice".
+  assert.equal("also_counts_for" in entry(b, "HIST 3210"), false);
+});
+
+test("the major rule shows the shared gen-ed it also counts for", async () => {
+  const b = await ok("Marketing Elective");
+  // Both Global Challenges options admit it; named once, by their Subset.
+  assert.deepEqual(entry(b, "MKT 3030").also_counts_for, [
+    "GENERAL EDUCATION - Global Challenges (6 Cr)",
+  ]);
+});
+
+test("two non-shared rules are not 'counts twice' (Degree Works places once)", async () => {
+  const b = await ok("-AS Cluster");
+  assert.equal("also_counts_for" in entry(b, "AS 1090"), false);
+});
+
+test("a catalog slot answer carries no also_counts_for", async () => {
+  const b = await ok("GC Technical");
+  for (const c of b.courses) assert.equal("also_counts_for" in c, false);
+});
+
+test("the other option of the same shared Subset is not 'counts twice'", async () => {
+  // HIST 3210 fits both Global Challenges options (#1 and #2), which are
+  // alternatives inside one shared Subset, not a second count.
+  const b = await ok("21-1");
+  assert.equal("also_counts_for" in entry(b, "HIST 3210"), false);
+});
+
+// --- final review fixes ------------------------------------------------------
+test("a Degree Works requirement with an unmatched subject says so and echoes it", async () => {
+  const b = await ok("Arts and Humanities (Literature)", { subjects: ["ZZZ"] });
+  assert.match(b.note, /No course of this requirement is in ZZZ/);
+  assert.deepEqual(b.applied_constraints.subjects, ["ZZZ"]);
+});
+
+test("an open rule names the courses it excludes", async () => {
+  const b = await ok("Required Electives");
+  assert.match(b.accepts, /except MGT 2010, FIN 3060/);
+  assert.doesNotMatch(b.next, /^Any such course counts/);
 });

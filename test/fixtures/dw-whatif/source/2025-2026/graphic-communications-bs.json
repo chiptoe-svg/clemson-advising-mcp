@@ -25,6 +25,9 @@
         { "ruleId": "21", "label": "GENERAL EDUCATION - Global Challenges (6 Cr)", "labelTag": "GLCH", "ruleType": "Subset",
           "requirement": { "qualifierArray": [ { "name": "NONEXCLUSIVE", "text": "ShareWith" } ] },
           "ruleArray": [
+            { "ruleId": "21-0", "label": "#2 -3000 level or higher Global Challenges course", "ruleType": "Course",
+              "requirement": { "creditsBegin": "3", "connector": ",", "classCreditOperator": "OR",
+                "courseArray": [ { "discipline": "@", "number": "3000", "numberEnd": "4999", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["GLCH"] } ] } ] } },
             { "ruleId": "21-1", "label": "#1 - Any Global Challenges course", "ruleType": "Course",
               "requirement": { "creditsBegin": "3", "connector": ",", "classCreditOperator": "OR",
                 "courseArray": [ { "discipline": "@", "number": "1000", "numberEnd": "2999", "withArray": [ { "code": "ATTRIBUTE", "operator": "=", "valueList": ["GLCH"] } ] },
@@ -38,6 +41,13 @@
             { "ruleId": "24-1", "label": "-AS Cluster", "ruleType": "Course",
               "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR", "courseArray": [ { "discipline": "AS", "number": "1090" } ] } }
           ] },
+        { "ruleId": "40", "label": "Marketing Elective (3 Cr)", "ruleType": "Course",
+          "requirement": { "classesBegin": "1", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "MKT", "number": "3030" }, { "discipline": "AS", "number": "1090" } ] } },
+        { "ruleId": "38-1", "label": "Required Electives (6 Cr)", "ruleType": "Course", "ifElsePart": "ElsePart",
+          "requirement": { "creditsBegin": "6", "connector": ",", "classCreditOperator": "OR",
+            "courseArray": [ { "discipline": "@", "number": "0001", "numberEnd": "4999" }, { "discipline": "@", "number": "5000", "numberEnd": "6999" } ],
+            "except": { "courseArray": [ { "discipline": "MGT", "number": "2010" }, { "discipline": "FIN", "number": "3060" } ] } } },
         { "ruleId": "35", "label": "MAJOR REQUIREMENT I (15 Cr)", "ruleType": "Course", "ifElsePart": "ElsePart",
           "requirement": { "creditsBegin": "15", "connector": ",", "classCreditOperator": "OR",
             "courseArray": [ { "discipline": "ECON", "number": "3160", "numberEnd": "4999" } ],

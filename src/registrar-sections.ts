@@ -7,10 +7,11 @@ import type Database from "better-sqlite3";
 import { courseTags } from "./clemson-schedule-db.js";
 import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
 import { getGcRequirementFacts } from "./gc-curriculum.js";
-import { matchCourse, type Verdict } from "./requirement-match.js";
-
-/** More courses than this can count and the answer stops being a list. */
-export const MAX_REGISTRAR_COURSES = 60;
+import {
+  matchCourse,
+  type CourseFacts,
+  type Verdict,
+} from "./requirement-match.js";
 
 const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -39,8 +40,74 @@ function heading(matched: DwRule[]): string | null {
   return matched.length === 1 ? matched[0].label : [...heads][0];
 }
 
+/** A rule that admits any course in a whole level band with no condition
+ *  ("Required Electives": @ 0001:4999, @ 5000:6999). Listing its sections
+ *  is pointless; it is answered in one line (Chip, 2026-12-02). */
+export function isOpenRule(rule: DwRule): boolean {
+  return (
+    rule.options.length > 0 &&
+    rule.options.every(
+      (o) =>
+        o.subject === "@" &&
+        o.attributes.length === 0 &&
+        (o.number === "@" ||
+          (o.numberEnd !== null &&
+            Number(o.numberEnd) - Number(o.number) >= 999)),
+    )
+  );
+}
+
+// Final review: Management's Required Electives excludes 13 courses, so
+// "any course" alone would be wrong. The exclusions are named.
+const describeOpen = (rule: DwRule) =>
+  rule.options
+    .map((o) =>
+      o.number === "@" ? "any course" : `any course ${o.number}–${o.numberEnd}`,
+    )
+    .join(", or ") +
+  (rule.except.length
+    ? ` — except ${rule.except
+        .map(
+          (e) =>
+            `${e.subject} ${e.number}${e.numberEnd ? `–${e.numberEnd}` : ""}`,
+        )
+        .join(", ")}`
+    : "");
+
+/**
+ * Other requirements of the program `course` can also count for while it
+ * counts for `target` (Chip, 2026-12-02). Degree Works places a class once
+ * unless a rule is NONEXCLUSIVE, so the pair needs one shared rule. Open rules
+ * (they admit every course), the target itself and rules of the same
+ * Choose-from-N group or Subset (alternatives, not a second count) are left
+ * out.
+ */
+export function alsoCountsFor(
+  rules: DwRule[],
+  target: DwRule[],
+  course: string,
+  facts: CourseFacts,
+): string[] {
+  const ids = new Set(target.map((r) => r.id));
+  const groups = new Set(
+    target.flatMap((r) => [r.group?.id, r.parent?.id]).filter(Boolean),
+  );
+  const targetShared = target.some((r) => r.shared);
+  const out: string[] = [];
+  for (const r of rules) {
+    if (ids.has(r.id) || isOpenRule(r)) continue;
+    if (groups.has(r.group?.id) || groups.has(r.parent?.id)) continue;
+    if (!targetShared && !r.shared) continue;
+    // Options of one Subset or group are one requirement: name it once.
+    if (matchCourse(r, course, facts)?.verdict === "yes")
+      out.push(r.parent?.label ?? r.group?.label ?? r.label);
+  }
+  return [...new Set(out)];
+}
+
 export type RegistrarLookup =
   | { kind: "none"; labels: string[] }
+  | { kind: "open"; label: string; accepts: string; hasExcept: boolean }
   | { kind: "error"; message: string }
   | {
       kind: "found";
@@ -54,6 +121,8 @@ export type RegistrarLookup =
         maybe_count: number;
         maybe_examples: { course: string; reason: string }[];
       };
+      /** course → other requirements it can also count for. */
+      alsoCountsFor: Map<string, string[]>;
     };
 
 /**
@@ -68,6 +137,7 @@ export function registrarRequirementCourses(
   program: string,
   year: string,
   name: string,
+  subjects: readonly string[] = [],
 ): RegistrarLookup {
   const rules = loadDwRules(program, year);
   if (!rules) return { kind: "none", labels: [] };
@@ -83,6 +153,14 @@ export function registrarRequirementCourses(
         `${[...new Set(matched.map((r) => r.label))].join("; ")}. Name one.`,
     };
 
+  if (subjects.length === 0 && matched.every(isOpenRule))
+    return {
+      kind: "open",
+      label: head,
+      accepts: matched.map(describeOpen).join("; or "),
+      hasExcept: matched.some((r) => r.except.length > 0),
+    };
+
   const offered = (
     schedDb
       .prepare(
@@ -92,12 +170,14 @@ export function registrarRequirementCourses(
   )
     .map((r) => /^([A-Z]{2,4})(\d{4}[A-Z]?)$/.exec(r.c))
     .filter((m): m is RegExpExecArray => !!m)
-    .map((m) => `${m[1]} ${m[2]}`);
+    .map((m) => `${m[1]} ${m[2]}`)
+    .filter((c) => subjects.length === 0 || subjects.includes(c.split(" ")[0]));
   const tags = courseTags(offered, term);
   const genEdLists = withDwAttributeLists(
     getGcRequirementFacts(year, program, []).genEdLists,
   );
   const yes: string[] = [];
+  const also_ = new Map<string, string[]>();
   const maybe: { course: string; reason: string }[] = [];
   for (const course of offered) {
     const t = tags.get(course);
@@ -113,25 +193,22 @@ export function registrarRequirementCourses(
       }
       if (v?.verdict === "maybe" && !best) best = v;
     }
-    if (best?.verdict === "yes") yes.push(course);
+    if (best?.verdict === "yes") {
+      yes.push(course);
+      const also = alsoCountsFor(rules, matched, course, facts);
+      if (also.length) also_.set(course, also);
+    }
     // A course whose tags are known and lack the attribute could count only
     // by substitution; counting those would report nearly every course
     // (final review, Important 2). Only real unknowns are counted.
     else if (best?.verdict === "maybe" && !t)
       maybe.push({ course, reason: best.reason });
   }
-  if (yes.length > MAX_REGISTRAR_COURSES)
-    return {
-      kind: "error",
-      message:
-        `${yes.length} courses offered in ${term} can count for "${head}" — ` +
-        "too many to list as sections. Ask about specific courses with " +
-        "check-course-requirements, or narrow with search-classes.",
-    };
   const first = matched[0];
   return {
     kind: "found",
     courses: yes.sort(),
+    alsoCountsFor: also_,
     info: {
       id:
         matched.length === 1

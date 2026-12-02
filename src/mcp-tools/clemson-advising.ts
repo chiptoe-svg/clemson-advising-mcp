@@ -23,6 +23,7 @@ import { UNTIMED_FILTER_NOTE } from "./section-query.js";
 import { prereqEligibility } from "../prereq-eligibility.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
+import { bySubject, pageOf, rankCourses } from "../requirement-ranking.js";
 import {
   registrarRequirementCourses,
   type RegistrarLookup,
@@ -262,8 +263,16 @@ export function makeFindRequirementSections(
         "cannot decide; an unknown name returns both lists — and program, " +
         "which has no default. Optional: catalog_year (defaults to the " +
         "program's latest), completed_courses, fits_around_crns, days, " +
-        "no_meeting_before, no_meeting_after, exclude_days, open_seats_only. " +
-        "Term is optional — defaults to the current registration term.",
+        "no_meeting_before, no_meeting_after, exclude_days, open_seats_only, " +
+        "subjects (narrow to subject codes). Answers list whole COURSES, " +
+        "ranked — those that also count for another requirement " +
+        "(also_counts_for) first, then prerequisites met, then open seats — " +
+        "the top `limit` (default 12) with their sections; `more` and " +
+        "`offset` page on and by_subject says where the rest are, so ask " +
+        "the student for a preference rather than listing everything. A " +
+        "course with many sections shows its most open few. A requirement " +
+        "that admits any course (open_rule) answers in one line: ask for " +
+        "subjects. Term is optional — defaults to the current registration term.",
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -343,6 +352,21 @@ export function makeFindRequirementSections(
             description:
               "Optional. If true, excludes sections with seats_available <= 0.",
           },
+          limit: {
+            type: "integer",
+            description:
+              "Optional: how many courses to list (default 12, max 30). The rest page with offset.",
+          },
+          offset: {
+            type: "integer",
+            description: "Optional: skip this many ranked courses (paging).",
+          },
+          subjects: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              'Optional subject codes to narrow the requirement to, e.g. ["ENGL", "SPAN"].',
+          },
           program: { type: "string", description: PROGRAM_ARG_DESCRIPTION },
           catalog_year: {
             type: "string",
@@ -415,6 +439,21 @@ export function makeFindRequirementSections(
           ? args.no_meeting_after
           : undefined;
       const openSeatsOnly = args.open_seats_only === true;
+      const limit = Math.min(
+        Math.max(Number.isInteger(args.limit) ? (args.limit as number) : 12, 1),
+        30,
+      );
+      const offset = Math.max(
+        Number.isInteger(args.offset) ? (args.offset as number) : 0,
+        0,
+      );
+      const subjects = Array.isArray(args.subjects)
+        ? (args.subjects as unknown[])
+            .filter(
+              (x): x is string => typeof x === "string" && x.trim() !== "",
+            )
+            .map((x) => x.trim().toUpperCase())
+        : [];
 
       const appliedConstraints: Record<string, unknown> = {};
       if (catalogYear) appliedConstraints.catalog_year = catalogYear;
@@ -459,12 +498,14 @@ export function makeFindRequirementSections(
         const resolvedYear =
           catalogYear ?? getCatalogYearLabelForProgram(schedDb, programId);
 
+        if (subjects.length > 0) appliedConstraints.subjects = subjects;
         let rule = getRequirementRule(schedDb, programId, requirement);
         // Not a catalog slot: try the program's Degree Works requirements
         // (2026-12-02) — "Arts and Humanities (Literature)", an id, a group.
         let registrar:
           Extract<RegistrarLookup, { kind: "found" }>["info"] | null = null;
         let registrarLabels: string[] = [];
+        let alsoCounts = new Map<string, string[]>();
         if (!rule && resolvedYear) {
           const found = registrarRequirementCourses(
             schedDb,
@@ -472,10 +513,28 @@ export function makeFindRequirementSections(
             programName,
             resolvedYear,
             requirement,
+            subjects,
           );
           if (found.kind === "error") return err(found.message);
+          if (found.kind === "open")
+            return okJson({
+              term,
+              program: programName,
+              catalog_year: resolvedYear,
+              requirement: found.label,
+              open_rule: true,
+              accepts: found.accepts,
+              next:
+                (found.hasExcept
+                  ? "A course in that range counts unless it is one of the exceptions named. "
+                  : "Any such course counts. ") +
+                'Name subjects (e.g. subjects: ["ENGL"]) to see sections; days ' +
+                "or times alone are not enough to list them.",
+              _source: "Clemson Degree Works rules (What-If export)",
+            });
           if (found.kind === "found") {
             registrar = found.info;
+            alsoCounts = found.alsoCountsFor;
             rule = {
               slot_type: found.info.label,
               total_credits:
@@ -541,6 +600,7 @@ export function makeFindRequirementSections(
             catalog_year: resolvedYear,
             requirement,
             total_credits_required: rule.total_credits,
+            courses: [],
             sections: [],
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
@@ -549,9 +609,11 @@ export function makeFindRequirementSections(
               : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
             ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
-              "This requirement rule has no explicit course list — it may be " +
-              "satisfied by a declared minor or a broad course category. " +
-              "Use get-requirement-rules for the full raw_text.",
+              subjects.length > 0
+                ? `No course of this requirement is in ${subjects.join(", ")}.`
+                : "This requirement rule has no explicit course list — it may be " +
+                  "satisfied by a declared minor or a broad course category. " +
+                  "Use get-requirement-rules for the full raw_text.",
           });
         }
 
@@ -564,10 +626,27 @@ export function makeFindRequirementSections(
         // no_meeting_before/after/open_seats_only) is applied identically on
         // every call, reusing the engine's SQL + day/time/fit logic verbatim
         // instead of re-deriving it here.
+        const candidates =
+          subjects.length > 0
+            ? rule.explicit_courses.filter((c) =>
+                subjects.includes(
+                  c.trim().split(/\s+/)[0]?.toUpperCase() ?? "",
+                ),
+              )
+            : rule.explicit_courses;
         const merged: EngineSection[] = [];
         const unparseableCourses: string[] = [];
-        const narrowedCourses: string[] = [];
-        for (const code of rule.explicit_courses) {
+        // One entry per course with at least one fitting section (Chip,
+        // 2026-12-02: never drop a course without saying so). A course with
+        // more than BUSY_COURSE_SECTIONS shows its most open few and is
+        // summarised instead of omitted.
+        const courseEntries: {
+          course: string;
+          sections_total: number;
+          open_sections: number;
+          open_seats: number;
+        }[] = [];
+        for (const code of candidates) {
           const split = splitCourseCode(code);
           if (!split) {
             unparseableCourses.push(code);
@@ -583,18 +662,30 @@ export function makeFindRequirementSections(
             noMeetingAfter,
             openSeatsOnly,
             fitsAroundCrns,
+            // An explicit page: every fitting section, never the engine's
+            // narrowing envelope.
+            offset: 0,
             max: 500,
           });
           if ("error" in engineResult) return err(engineResult.error);
-          if (engineResult.needsNarrowing) {
-            // A single explicit course offering >15 sections in one term is an
-            // edge case the engine's NARROW_THRESHOLD doesn't expect a caller
-            // to hit per-course — note it rather than silently dropping those
-            // sections from the merged result.
-            narrowedCourses.push(code);
-            continue;
-          }
-          merged.push(...engineResult.sections);
+          const fitting = [...engineResult.sections].sort(
+            (a, b) => b.seatsAvailable - a.seatsAvailable,
+          );
+          if (fitting.length === 0) continue;
+          courseEntries.push({
+            course: code.trim().replace(/\s+/, " ").toUpperCase(),
+            sections_total: fitting.length,
+            open_sections: fitting.filter((x) => x.seatsAvailable > 0).length,
+            open_seats: fitting.reduce(
+              (n, x) => n + Math.max(0, x.seatsAvailable),
+              0,
+            ),
+          });
+          merged.push(
+            ...(fitting.length > BUSY_COURSE_SECTIONS
+              ? fitting.slice(0, BUSY_COURSE_SHOWN)
+              : fitting),
+          );
         }
         merged.sort((a, b) => b.seatsAvailable - a.seatsAvailable);
 
@@ -605,13 +696,19 @@ export function makeFindRequirementSections(
               `could not be parsed and were skipped: ${unparseableCourses.join(", ")}.`,
           );
         }
-        if (narrowedCourses.length > 0) {
+        if (subjects.length > 0 && candidates.length === 0)
           noteParts.push(
-            `${narrowedCourses.length} course(s) offer more sections than can be listed ` +
-              `here and were omitted — narrow with days/exclude_days/no_meeting_before/after: ` +
-              `${narrowedCourses.join(", ")}.`,
+            `No course of this requirement is in ${subjects.join(", ")}.`,
           );
-        }
+        const busy = courseEntries.filter(
+          (c) => c.sections_total > BUSY_COURSE_SECTIONS,
+        );
+        if (busy.length > 0)
+          noteParts.push(
+            `${busy.map((c) => `${c.course} (${c.sections_total} sections)`).join(", ")}: ` +
+              `showing the ${BUSY_COURSE_SHOWN} with the most open seats of each; ` +
+              "narrow with days/times to see others.",
+          );
 
         if (merged.length === 0) {
           return okJson({
@@ -621,6 +718,7 @@ export function makeFindRequirementSections(
             catalog_year: resolvedYear,
             requirement,
             total_credits_required: rule.total_credits,
+            courses: [],
             sections: [],
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
@@ -663,6 +761,29 @@ export function makeFindRequirementSections(
           };
         });
 
+        // Rank whole courses and list a page of them (Chip, 2026-12-02).
+        const key = (c: string) => c.replace(/\s+/g, "").toUpperCase();
+        const prereqOf = (course: string) => {
+          const states = sections
+            .filter((x) => key(x.subjectCourse) === key(course))
+            .map((x) => x.prereqEligible);
+          return states.includes("eligible")
+            ? ("eligible" as const)
+            : states.includes("undetermined")
+              ? ("undetermined" as const)
+              : ("not_eligible" as const);
+        };
+        const ranked = rankCourses(
+          courseEntries.map((c) => ({
+            ...c,
+            prereq: prereqOf(c.course),
+            openSeats: c.open_seats,
+            hasFittingOpenSeat: c.open_sections > 0,
+            alsoCountsFor: alsoCounts.get(c.course) ?? [],
+          })),
+        );
+        const { page, more } = pageOf(ranked, offset, limit);
+        const onPage = new Set(page.map((c) => key(c.course)));
         const result: Record<string, unknown> = {
           term,
           term_description: meta.termDescription,
@@ -670,8 +791,26 @@ export function makeFindRequirementSections(
           catalog_year: resolvedYear,
           requirement,
           total_credits_required: rule.total_credits,
-          total_matched: sections.length,
-          sections,
+          // Every fitting section, including those of busy courses not shown.
+          total_matched: courseEntries.reduce(
+            (n, c) => n + c.sections_total,
+            0,
+          ),
+          courses: page.map((c) => ({
+            course: c.course,
+            prereq: c.prereq,
+            sections_total: c.sections_total,
+            open_sections: c.open_sections,
+            open_seats: c.open_seats,
+            ...(c.alsoCountsFor.length
+              ? { also_counts_for: c.alsoCountsFor }
+              : {}),
+          })),
+          more,
+          offset,
+          limit,
+          ...(more > 0 ? { by_subject: bySubject(ranked) } : {}),
+          sections: sections.filter((x) => onPage.has(key(x.subjectCourse))),
           applied_constraints: appliedConstraints,
           data_as_of: meta.fetchedAt,
           _source: registrar
@@ -693,6 +832,10 @@ export function makeFindRequirementSections(
     },
   };
 }
+
+/** A course with more sections than this is summarised (2026-12-02). */
+const BUSY_COURSE_SECTIONS = 15;
+const BUSY_COURSE_SHOWN = 5;
 
 export const findRequirementSections: McpToolDefinition =
   makeFindRequirementSections();
