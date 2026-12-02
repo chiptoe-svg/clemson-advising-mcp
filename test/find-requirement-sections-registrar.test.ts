@@ -90,6 +90,7 @@ writeScheduleDb({
     sec("15", "AS1090", []),
     sec("16", "MKT3030", ["GLCH"]),
     sec("17", "HIST3210", ["GLCH"]),
+    sec("18", "PKSC4500", []),
     // 61 courses that can count for MAJOR REQUIREMENT I (ECON 3160:4999):
     // more than the old 60-course refusal.
     ...Array.from({ length: 61 }, (_, i) =>
@@ -275,4 +276,22 @@ test("an open rule names the courses it excludes", async () => {
   const b = await ok("Required Electives");
   assert.match(b.accepts, /except MGT 2010, FIN 3060/);
   assert.doesNotMatch(b.next, /^Any such course counts/);
+});
+
+test("a concentration's requirement fills from its own courses", async () => {
+  const b = await ok("Advanced Finishing", { concentration: "Test Printing" });
+  assert.deepEqual(courses(b), ["PKSC4500"]);
+  assert.equal(b.registrar_requirement.concentration.code, "E901");
+});
+
+test("a concentration's requirement asked without one names those held", async () => {
+  const r = await call("Advanced Finishing");
+  assert.equal(r.isError, true);
+  assert.match(text(r), /concentration: .*Test Printing/);
+});
+
+test("a concentration not held is an error naming those held", async () => {
+  const r = await call("Advanced Finishing", { concentration: "Packaging" });
+  assert.equal(r.isError, true);
+  assert.match(text(r), /Held: .*Test Printing/);
 });

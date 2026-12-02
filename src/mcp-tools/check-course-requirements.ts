@@ -8,7 +8,9 @@ import { readFileSync } from "node:fs";
 
 import { courseTags } from "../clemson-schedule-db.js";
 import {
+  dwConcentrationsHeld,
   dwProgramsHeld,
+  loadDwConcentration,
   loadDwRules,
   withDwAttributeLists,
   type DwRule,
@@ -66,16 +68,20 @@ function letterGrade(g: string | null | undefined): string | null {
 
 /** The rules to check against: Degree Works' own when held for the program
  *  and year, else the catalog's (Pre-Business; years before 2023-24 —
- *  logic review 2026-12-02). */
+ *  logic review 2026-12-02). With a concentration, Degree Works' audit of
+ *  the major with that emphasis chosen; there is no catalog fallback. */
 function programRules(
   given: string,
   askedYear: string | undefined,
+  concentration?: string,
 ):
   | {
       program: string;
       year: string;
       rules: DwRule[];
       from: "degree works" | "catalog";
+      concentration?: { name: string; code: string };
+      remark?: string;
     }
   | { error: string } {
   const held = resolveHeldProgram(given);
@@ -85,10 +91,23 @@ function programRules(
       .map((h) => h.year)
       .sort();
     const year = askedYear ?? years[years.length - 1];
+    if (concentration) {
+      const c = loadDwConcentration(held.program, year, concentration);
+      if ("error" in c) return c;
+      return { program: held.program, year, from: "degree works", ...c };
+    }
     const rules = loadDwRules(held.program, year);
     if (rules)
       return { program: held.program, year, rules, from: "degree works" };
   }
+  if (concentration)
+    return {
+      error:
+        `No concentration exports held for "${given}"` +
+        (askedYear ? ` in ${askedYear}` : "") +
+        ". " +
+        ("error" in held ? held.error : ""),
+    };
   const inCatalog = catalogYearsFor("error" in held ? given : held.program);
   const hit = askedYear
     ? inCatalog.find((c) => c.year === askedYear)
@@ -180,6 +199,14 @@ export const checkCourseRequirements: McpToolDefinition = {
             "Term code the course would be taken (e.g. 202701): gen-ed tags " +
             "are read from that term's sections when held. Optional.",
         },
+        concentration: {
+          type: "string",
+          description:
+            'The student\'s concentration or emphasis area, e.g. "Real Estate" ' +
+            'or its code "E140": checks the major with that emphasis chosen ' +
+            "(its requirements are layer concentration). Without it, " +
+            "concentrations_held names those available for the program.",
+        },
         attributes: {
           type: "object",
           additionalProperties: { type: "array", items: { type: "string" } },
@@ -246,6 +273,9 @@ export const checkCourseRequirements: McpToolDefinition = {
       askedYear,
       term,
       callerTags,
+      typeof args.concentration === "string" && args.concentration.trim()
+        ? args.concentration.trim()
+        : undefined,
     );
     if ("error" in answer) return err(String(answer.error));
     return okJson(answer);
@@ -347,10 +377,14 @@ export function checkCourses(
   askedYear: string | undefined,
   term: string | undefined,
   callerTags: Record<string, string[]>,
+  concentration?: string,
 ) {
-  const source = programRules(program_, askedYear);
+  const source = programRules(program_, askedYear, concentration);
   if ("error" in source) return { error: source.error };
   const { program, year, rules, from } = source;
+  const concentrationsHeld = source.concentration
+    ? []
+    : dwConcentrationsHeld(program, year).map((c) => c.name);
 
   const banner = courseTags(codes, term);
   const catalogFacts = getGcRequirementFacts(year, program, codes);
@@ -448,6 +482,11 @@ export function checkCourses(
   const policy = doubleCountingPolicy(year);
   return {
     program,
+    ...(source.concentration ? { concentration: source.concentration } : {}),
+    ...(source.remark ? { concentration_note: source.remark } : {}),
+    ...(concentrationsHeld.length
+      ? { concentrations_held: concentrationsHeld }
+      : {}),
     catalog_year: year,
     rules_from: from,
     ...(term ? { term } : {}),

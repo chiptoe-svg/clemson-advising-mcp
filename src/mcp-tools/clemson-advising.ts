@@ -426,6 +426,14 @@ export function makeFindRequirementSections(
             description:
               'Optional subject codes to narrow the requirement to, e.g. ["ENGL", "SPAN"].',
           },
+          concentration: {
+            type: "string",
+            description:
+              "Optional: the student's concentration or emphasis area (e.g. " +
+              '"Real Estate" or its code "E140"), needed to find one of its ' +
+              "requirements by name; an unknown requirement name lists the " +
+              "program's concentrations held.",
+          },
           program: { type: "string", description: PROGRAM_ARG_DESCRIPTION },
           catalog_year: {
             type: "string",
@@ -565,6 +573,7 @@ export function makeFindRequirementSections(
           Extract<RegistrarLookup, { kind: "found" }>["info"] | null = null;
         let registrarLabels: string[] = [];
         let registrarHeld = true;
+        let concentrationsHeld: string[] = [];
         let alsoCounts = new Map<string, string[]>();
         if (!rule && resolvedYear) {
           const found = registrarRequirementCourses(
@@ -574,6 +583,9 @@ export function makeFindRequirementSections(
             resolvedYear,
             requirement,
             subjects,
+            typeof args.concentration === "string" && args.concentration.trim()
+              ? args.concentration.trim()
+              : undefined,
           );
           if (found.kind === "error") return err(found.message);
           if (found.kind === "open")
@@ -609,6 +621,7 @@ export function makeFindRequirementSections(
           } else {
             registrarLabels = found.labels;
             registrarHeld = found.held;
+            concentrationsHeld = found.concentrations;
           }
         }
         if (!rule) {
@@ -645,6 +658,10 @@ export function makeFindRequirementSections(
                 : "No requirement slots could be found for this program/catalog year.") +
               (registrarLabels.length > 0
                 ? ` Degree Works requirements: ${registrarLabels.join("; ")}.`
+                : "") +
+              (concentrationsHeld.length > 0
+                ? " A concentration's requirements need concentration: " +
+                  `${concentrationsHeld.join("; ")}.`
                 : "") +
               (registrarHeld
                 ? ""

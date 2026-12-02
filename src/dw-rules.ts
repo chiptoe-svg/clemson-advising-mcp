@@ -342,6 +342,125 @@ export function loadDwRules(
   return rules;
 }
 
+/** One CSV line; a field may be quoted ("Emphasis in A, B"). */
+function csvFields(line: string): string[] {
+  return [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((m) =>
+    m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2],
+  );
+}
+
+/** <dir>/source/concentrations/<year>/index.csv rows (Major, MajorCode,
+ *  Concentration, Code, File) for the program's major: "Financial
+ *  Management" is the major of "Financial Management, BS". */
+function concentrationRows(
+  program: string,
+  year: string,
+  dir: string,
+): { name: string; code: string; file: string }[] {
+  const base = path.join(dir, "source", "concentrations", year);
+  let lines: string[];
+  try {
+    lines = fs
+      .readFileSync(path.join(base, "index.csv"), "utf8")
+      .split(/\r?\n/);
+  } catch {
+    return [];
+  }
+  const want = program.trim().toLowerCase();
+  return lines
+    .slice(1)
+    .filter((l) => l.trim())
+    .map(csvFields)
+    .filter(([major]) => {
+      const m = major.trim().toLowerCase();
+      return want === m || want.startsWith(`${m},`);
+    })
+    .map(([, , name, code, file]) => ({
+      name: name.trim(),
+      code: code.trim(),
+      file: path.join(base, file.trim()),
+    }));
+}
+
+/** The concentrations (emphasis areas) held for a program and year: each a
+ *  What-If export of the major with that emphasis chosen. */
+export function dwConcentrationsHeld(
+  program: string,
+  year: string,
+  dir = defaultDir(),
+): { name: string; code: string }[] {
+  return concentrationRows(program, year, dir).map(({ name, code }) => ({
+    name,
+    code,
+  }));
+}
+
+const bare = (s: string) =>
+  s
+    .trim()
+    .toLowerCase()
+    .replace(/^(emphasis|concentration)( area)? in\s+/, "");
+
+/**
+ * Degree Works' rules for a program with one concentration chosen: the
+ * major's rules (the same as its own export) plus the concentration's, in
+ * the concentration layer. Found by full name, code, or a part of the name
+ * that only one holds. remark = Degree Works' note on the concentration
+ * block (a retired emphasis: "changed to Digital Marketing beginning
+ * 2026-2027").
+ */
+export function loadDwConcentration(
+  program: string,
+  year: string,
+  concentration: string,
+  dir = defaultDir(),
+):
+  | {
+      rules: DwRule[];
+      concentration: { name: string; code: string };
+      remark?: string;
+    }
+  | { error: string } {
+  const rows = concentrationRows(program, year, dir);
+  if (rows.length === 0)
+    return {
+      error: `No concentration exports held for ${program} in ${year}.`,
+    };
+  const want = bare(concentration);
+  const exact = rows.filter(
+    (r) => bare(r.name) === want || r.code.toLowerCase() === want,
+  );
+  const part = exact.length
+    ? exact
+    : rows.filter((r) =>
+        r.name.toLowerCase().includes(concentration.trim().toLowerCase()),
+      );
+  const names = rows.map((r) => r.name).join("; ");
+  if (part.length !== 1)
+    return {
+      error:
+        `"${concentration}" ` +
+        (part.length
+          ? `names more than one concentration of ${program} (${part.map((r) => r.name).join("; ")})`
+          : `is not a concentration held for ${program} in ${year}`) +
+        `. Held: ${names}.`,
+    };
+  const hit = part[0];
+  const audit = JSON.parse(fs.readFileSync(hit.file, "utf8")) as unknown;
+  const conc = list(obj(audit).blockArray).find(
+    (b) => text(b.requirementType) === "CONC",
+  );
+  const remarkLines = obj(obj(obj(conc).header).remark).textList;
+  const remark = Array.isArray(remarkLines)
+    ? remarkLines.map(text).join(" ").replace(/\s+/g, " ").trim()
+    : "";
+  return {
+    rules: rulesFromAudit(audit),
+    concentration: { name: hit.name, code: hit.code },
+    ...(remark ? { remark } : {}),
+  };
+}
+
 /** One Degree Works option in words: "any GLCH course numbered 1000–2999". */
 export function describeDwOption(o: DwOption): string {
   const tag = o.attributes.length ? `${o.attributes.join(" or ")} ` : "";
