@@ -256,7 +256,8 @@ test("with no tag information at all, a gen-ed maybe stays in counts_for", async
     catalog_year: "2025-2026",
   });
   const c = course(b, "ART 1999");
-  assert.equal(c.tags_from, "catalog list");
+  // "none held", not "catalog list": no source had tags (review minor).
+  assert.equal(c.tags_from, "none held");
   assert.equal(rule(c, "21-1")?.verdict, "maybe");
   assert.match(rule(c, "21-1").reason, /no tags held/);
 });

@@ -68,13 +68,26 @@ function defaultDir(): string {
   return path.join(STATE_DIR, "registrar");
 }
 
-/** Program name for an export, from the parsed copy beside it. */
+const programCache = new Map<
+  string,
+  { mtimeMs: number; program: string | null }
+>();
+
+/** Program name for an export, from the parsed copy beside it. Cached by
+ *  file and mtime: every call used to re-read all 32 parsed files (review
+ *  minor), and a re-export still shows at once. */
 function programOf(dir: string, year: string, slug: string): string | null {
+  const file = path.join(dir, year, `${slug}.json`);
   try {
-    const p = JSON.parse(
-      fs.readFileSync(path.join(dir, year, `${slug}.json`), "utf8"),
-    ) as { program?: unknown };
-    return typeof p.program === "string" ? p.program : null;
+    const mtimeMs = fs.statSync(file).mtimeMs;
+    const hit = programCache.get(file);
+    if (hit && hit.mtimeMs === mtimeMs) return hit.program;
+    const p = JSON.parse(fs.readFileSync(file, "utf8")) as {
+      program?: unknown;
+    };
+    const program = typeof p.program === "string" ? p.program : null;
+    programCache.set(file, { mtimeMs, program });
+    return program;
   } catch {
     return null;
   }
@@ -146,16 +159,21 @@ function collect(dwRules: Obj[]): DwRule[] {
   const out: { rule: DwRule; tag: string }[] = [];
   const walk = (
     nodes: Obj[],
-    ctx: Pick<DwRule, "group" | "parent" | "shared">,
+    ctx: Pick<DwRule, "group" | "parent" | "shared" | "branch">,
   ) => {
     for (const r of nodes) {
       const type = text(r.ruleType);
       const req = obj(r.requirement);
       const id = text(r.ruleId);
       const label = text(r.label);
+      // An if/else Subset or Group passes its branch to the rules inside.
+      const own = text(r.ifElsePart);
+      const branch: DwRule["branch"] =
+        own === "IfPart" ? "if" : own === "ElsePart" ? "else" : ctx.branch;
       if (type === "Group")
         walk(list(r.ruleArray), {
           ...ctx,
+          branch,
           shared: ctx.shared || sharedFlag(r),
           group: {
             id,
@@ -167,13 +185,13 @@ function collect(dwRules: Obj[]): DwRule[] {
       else if (type === "Subset")
         walk(list(r.ruleArray), {
           ...ctx,
+          branch,
           shared: ctx.shared || sharedFlag(r),
           parent: { id, label },
         });
       else if (type === "Course") {
         const credits = text(req.creditsBegin);
         const classes = text(req.classesBegin);
-        const branch = text(r.ifElsePart);
         const enclosing = ctx.parent ?? ctx.group;
         out.push({
           tag: text(r.labelTag),
@@ -192,12 +210,7 @@ function collect(dwRules: Obj[]): DwRule[] {
             shared: ctx.shared || sharedFlag(r),
             group: ctx.group,
             parent: ctx.parent,
-            branch:
-              branch === "IfPart"
-                ? "if"
-                : branch === "ElsePart"
-                  ? "else"
-                  : null,
+            branch,
             minGrade: minGradeOf(r),
           },
         });
@@ -205,7 +218,12 @@ function collect(dwRules: Obj[]): DwRule[] {
     }
   };
   for (const b of dwRules)
-    walk(list(b.ruleArray), { group: null, parent: null, shared: false });
+    walk(list(b.ruleArray), {
+      group: null,
+      parent: null,
+      shared: false,
+      branch: null,
+    });
   // Two rules printed alike (GC: the LIT and NONL Arts and Humanities rules
   // in some years) are told apart by Degree Works' label tag; where the tag
   // repeats too (REACH Act's if-branches), by tag and id.

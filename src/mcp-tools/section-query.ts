@@ -332,7 +332,11 @@ export function querySectionsEngine(
     if (attribute) {
       if (!attributesRecorded(db))
         return {
-          error: `Section tags (e.g. ${attribute}) are not recorded for term ${term}; search by subject instead.`,
+          error:
+            `Section tags (e.g. ${attribute}) are not recorded for term ${term}; ` +
+            "search without attribute" +
+            (subject ? "" : " (by subject)") +
+            ", or use search-classes with refresh: true and a subject.",
         };
       conditions.push(
         "EXISTS (SELECT 1 FROM section_attributes a WHERE a.crn = sections.crn " +
@@ -426,7 +430,9 @@ export function querySectionsEngine(
 
     const tagsByCrn = new Map<string, string[]>();
     const tagNames = new Map<string, string>();
-    if (hasAttributeTable(db)) {
+    // Only a term whose tags were read in full: a partly-read term would
+    // show tags on some sections and silently none on others (review minor).
+    if (attributesRecorded(db)) {
       const tagRows = db
         .prepare(
           `SELECT crn, code, description FROM section_attributes
@@ -586,14 +592,6 @@ export function querySectionsEngine(
   } finally {
     db.close();
   }
-}
-
-function hasAttributeTable(db: Database.Database): boolean {
-  return !!db
-    .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'section_attributes'",
-    )
-    .get();
 }
 
 function editDistance(a: string, b: string): number {

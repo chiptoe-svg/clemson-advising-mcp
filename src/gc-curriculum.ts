@@ -155,6 +155,26 @@ export function getGcRequirementFacts(
   }
 }
 
+/** Courses a catalog rule's own wording rules out: codes in a sentence that
+ *  says "may not", "cannot", "not be used" or "does not count" (final
+ *  review I1; shared with find-requirement-sections so the two agree). */
+export function excludedByWording(rawText: unknown): Set<string> {
+  return new Set(
+    (typeof rawText === "string" ? rawText : "")
+      .split(/(?<=[.;])\s+/)
+      .filter((sentence) =>
+        /\b(may not|cannot|can ?not|not be used|(does|do|will) not count)\b/i.test(
+          sentence,
+        ),
+      )
+      .flatMap((sentence) =>
+        [...sentence.matchAll(/\b([A-Z]{2,4})\s?(\d{4})\b/g)].map(
+          (m) => `${m[1]} ${m[2]}`,
+        ),
+      ),
+  );
+}
+
 /**
  * A program's catalog requirements in Degree Works' rule shape, for programs
  * and years with no Degree Works export held (Pre-Business, catalog years
@@ -219,20 +239,7 @@ export function catalogRulesAsDw(
         // A course the rule's own wording rules out ("ENSP 2000 may not be
         // used to fulfill …") is listed in explicit_courses too (final
         // review I1): it is an exception, not an option.
-        const excluded = new Set(
-          (typeof x.raw_text === "string" ? x.raw_text : "")
-            .split(/(?<=[.;])\s+/)
-            .filter((sentence) =>
-              /\b(may not|cannot|can ?not|not be used|(does|do|will) not count)\b/i.test(
-                sentence,
-              ),
-            )
-            .flatMap((sentence) =>
-              [...sentence.matchAll(/\b([A-Z]{2,4})\s?(\d{4})\b/g)].map(
-                (m) => `${m[1]} ${m[2]}`,
-              ),
-            ),
-        );
+        const excluded = excludedByWording(x.raw_text);
         const codes = [
           ...(Array.isArray(x.explicit_courses) ? x.explicit_courses : []),
           ...(Array.isArray(x.advisor_courses) ? x.advisor_courses : []),
@@ -252,18 +259,34 @@ export function catalogRulesAsDw(
           ),
         );
       }
+      // A footnote may limit a plan course to one major ("Students planning
+      // to major in Accounting should take STAT 2300"): the label says so.
+      const footnote = new Map(plan.footnotes.map((f) => [f.number, f.text]));
+      const onlyFor = (code: string, refs: unknown[]): string | null => {
+        for (const n of refs) {
+          const m =
+            /students planning to major in ([^.]+?) should take ([A-Z]{2,4} \d{4})/i.exec(
+              footnote.get(Number(n)) ?? "",
+            );
+          if (m && m[2] === code) return m[1].trim();
+        }
+        return null;
+      };
       for (const g of plan.groups)
         for (const it of g.items) {
-          if (it.kind === "fixed_course" && it.course_code)
+          if (it.kind === "fixed_course" && it.course_code) {
+            const major = onlyFor(it.course_code, it.footnote_refs);
             out.push(
               rule(
                 `catalog:course:${it.course_code}`,
-                `Required course ${it.course_code}`,
+                major
+                  ? `Required course ${it.course_code} (for students planning to major in ${major})`
+                  : `Required course ${it.course_code}`,
                 course(it.course_code),
                 it.credits,
               ),
             );
-          else if (it.kind === "choice" && it.one_of.length)
+          } else if (it.kind === "choice" && it.one_of.length)
             out.push(
               rule(
                 `catalog:choice:${it.one_of.join("/")}`,

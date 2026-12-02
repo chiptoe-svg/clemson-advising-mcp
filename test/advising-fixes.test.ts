@@ -76,7 +76,7 @@ const PB = "Pre-Business";
       (1, 1, '${GC}'), (2, 2, '${PB}'), (3, 2, '${GC}');
     INSERT INTO requirement_rule (program_id, slot_type, rule) VALUES
       (2, 'Social Science Requirement',
-        '${JSON.stringify({ slot_type: "Social Science Requirement", total_credits: 0, explicit_courses: ["ANTH 2010", "PSYC 2010"], raw_text: "" })}'),
+        '${JSON.stringify({ slot_type: "Social Science Requirement", total_credits: 0, explicit_courses: ["ANTH 2010", "PSYC 2010", "STAT 2300"], raw_text: "" })}'),
       (2, 'Science and Technology in Society Requirement',
         '${JSON.stringify({ slot_type: "Science and Technology in Society Requirement", total_credits: 3, explicit_courses: ["ENSP 2000", "STS 1010"], raw_text: "Select STS 1010. ENSP 2000 may not be used to fulfill the Science and Technology in Society Requirement." })}');
     INSERT INTO requirement_group (id, program_id, label, kind) VALUES
@@ -98,6 +98,13 @@ const PB = "Pre-Business";
       ('ENGL 2130', 'ENGL', '2130', '[]');
     INSERT INTO course (code, subject, number, prereq_text, prereq_parsed) VALUES
       ('FIN 3110', 'FIN', '3110', 'ENGL 2130 or PSYC 3090', '["ENGL 2130", "PSYC 3090"]');
+    INSERT INTO plan_item (group_id, kind, course_code, slot_type, credits, footnote_refs, ordering)
+      VALUES (2, 'fixed_course', 'STAT 2300', NULL, 3, '[3]', 6);
+    INSERT INTO footnote (program_id, number, text) VALUES
+      (2, 3, 'Students planning to major in Accounting should take STAT 2300. All other students should select from ANTH 2010, PSYC 2010, or SOC 2010 to fulfill a general education social science requirement.');
+    INSERT INTO advisor_course (program, slot_type, code, action, note) VALUES
+      ('${PB}', 'Social Science Requirement', 'STAT 2300', 'deny',
+       'registrar files STAT 2300 under DEPARTMENTAL MATHEMATICS');
     INSERT INTO gen_ed_category (catalog_year_id, name, allowed_courses, subcategories) VALUES
       (2, 'Global Challenges', '["HIST 3210"]', NULL);
   `);
@@ -126,13 +133,13 @@ const sec = (crn: string, course: string, codes: string[]) => ({
   open: true,
   meetings: [],
   instructors: [],
-  attributes: codes.map((code) => ({ code, description: null })),
+  attributes: codes.map((code) => ({ code, description: `${code} name` })),
 });
 writeScheduleDb({
   term: "202701",
   termDescription: "Spring 2027",
   fetchedAt: "2026-12-02T00:00:00Z",
-  sectionCount: 6,
+  sectionCount: 8,
   sections: [
     sec("1", "PHIL1010", ["NONL"]),
     sec("2", "ENGL2120", ["LIT"]),
@@ -140,6 +147,8 @@ writeScheduleDb({
     sec("4", "HIST3210", ["GLCH"]),
     sec("5", "ANTH2010", ["SOSC"]),
     { ...sec("6", "ENGL2130", ["LIT"]), seatsAvailable: 50 },
+    sec("7", "STAT2300", []),
+    sec("8", "ENSP2000", []),
   ],
 });
 
@@ -446,4 +455,55 @@ test("an either-or prerequisite does not count as unlocking", async () => {
   const b = JSON.parse(text(r));
   const e2130 = b.courses.find((c: any) => c.course === "ENGL 2130");
   assert.equal("unlocks" in e2130, false);
+});
+
+// Chip (2026-12-02): "How is this a question" — STAT 2300 does not count for
+// Pre-Business Social Science (advisor deny, 2026-08-25: the registrar files
+// it under Departmental Mathematics), yet find-requirement-sections listed
+// it while check-course-requirements said no. One answer, from one rule.
+test("find-requirement-sections honours the advisor exclusion list", async () => {
+  const r = await frs({ requirement: "Social Science Requirement", program: PB });
+  assert.equal(r.isError, undefined, text(r));
+  const codes = JSON.parse(text(r)).courses.map((c: any) => c.course);
+  assert.ok(codes.includes("ANTH 2010"));
+  assert.ok(!codes.includes("STAT 2300"));
+  const b = await ccr({ courses: ["STAT 2300"], program: PB });
+  const ss = b.courses[0].counts_for.find(
+    (x: any) => x.label === "Social Science Requirement",
+  );
+  assert.equal(ss.verdict, "no");
+});
+
+test("find-requirement-sections drops a course the rule's wording rules out", async () => {
+  const r = await frs({
+    requirement: "Science and Technology in Society Requirement",
+    program: PB,
+  });
+  assert.equal(r.isError, undefined, text(r));
+  const codes = JSON.parse(text(r)).courses.map((c: any) => c.course);
+  assert.ok(!codes.includes("ENSP 2000"));
+});
+
+// Chip: "do all the open items" — Pre-Business lists STAT 2300 and ACCT
+// 2010 as plan courses, but their footnotes make them required only for
+// students planning to major in Accounting.
+test("a plan course its footnote limits to one major says so", async () => {
+  const b = await ccr({ courses: ["STAT 2300"], program: PB });
+  const labels = b.courses[0].counts_for.map((x: any) => x.label);
+  assert.ok(
+    labels.includes(
+      "Required course STAT 2300 (for students planning to major in Accounting)",
+    ),
+    JSON.stringify(labels),
+  );
+});
+
+test("find-requirement-sections names the tags its sections carry", async () => {
+  const r = await frs({
+    requirement: "Arts and Humanities (Literature) Requirement",
+    program: GC,
+    catalog_year: "2022-2023",
+  });
+  const b = JSON.parse(text(r));
+  assert.equal(b.attribute_names.LIT, "LIT name");
 });
