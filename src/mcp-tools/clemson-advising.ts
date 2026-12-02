@@ -21,6 +21,7 @@ import { resolveTerm } from "../term-resolve.js";
 import {
   excludedByWording,
   getGcRequirementRules as getGcRequirementRulesLive,
+  doubleCountingPolicy,
   programUnlocksFor,
 } from "../gc-curriculum.js";
 import { normalizeCourseCode } from "../catalog-read.js";
@@ -323,7 +324,8 @@ export function makeFindRequirementSections(
         "subjects (narrow to subject codes). Answers list whole COURSES, " +
         "ranked — prerequisites met first, then those that unlock more of " +
         "the program's later planned courses (unlocks), then open seats; " +
-        "also_counts_for only breaks ties — " +
+        "also_counts_for only breaks ties (double_counting_policy quotes " +
+        "and links the catalog year's rule behind it) — " +
         "the top `limit` (default 12) with their sections; `more` and " +
         "`offset` page on and by_subject says where the rest are, so ask " +
         "the student for a preference rather than listing everything. A " +
@@ -911,6 +913,11 @@ export function makeFindRequirementSections(
             : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
           ...(registrar ? { registrar_requirement: registrar } : {}),
         };
+        // Counts-twice labels cite the policy behind them.
+        if (resolvedYear && page.some((c) => c.alsoCountsFor.length)) {
+          const policy = doubleCountingPolicy(resolvedYear);
+          if (policy) result.double_counting_policy = policy;
+        }
         if (noteParts.length > 0) result.note = noteParts.join(" ");
 
         return okJson(result);

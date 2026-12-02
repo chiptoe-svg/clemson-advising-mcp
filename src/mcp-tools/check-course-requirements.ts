@@ -16,6 +16,7 @@ import {
 import {
   catalogRulesAsDw,
   catalogYearsFor,
+  doubleCountingPolicy,
   getGcRequirementFacts,
 } from "../gc-curriculum.js";
 import { doubleCountingNote } from "../double-counting.js";
@@ -137,7 +138,9 @@ export const checkCourseRequirements: McpToolDefinition = {
       "are not the same), its layer (gen-ed, major, concentration, minor, " +
       "reach: a course fills one requirement per layer and at most two in " +
       "all, by the catalog year's double-counting policy — see " +
-      "double_counting) and shared (false = Degree Works lets the course " +
+      "double_counting; double_counting_policy quotes that year's catalog " +
+      "policy — when saying a course cannot count twice, cite its catalog " +
+      "link as one word) and shared (false = Degree Works lets the course " +
       "count nowhere else). " +
       "verdict yes = it can count; maybe = the data cannot decide (the reason " +
       "says why); no = the rule excludes it by name. if_substituted names " +
@@ -440,12 +443,14 @@ export function checkCourses(
       ...(ifSubstituted.length ? { if_substituted: ifSubstituted } : {}),
     };
   });
+  const policy = doubleCountingPolicy(year);
   return {
     program,
     catalog_year: year,
     rules_from: from,
     ...(term ? { term } : {}),
     double_counting: doubleCountingNote(year),
+    ...(policy ? { double_counting_policy: policy } : {}),
     courses,
     _note:
       from === "catalog"

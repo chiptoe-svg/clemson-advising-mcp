@@ -481,8 +481,8 @@ const BASE_ARGS = {
 const EXPECTED_DESCRIPTION =
   "Find sections that fill a named degree requirement slot and that the s" +
   "tudent is eligible to take (prerequisites checked against completed_co" +
-  "urses). `prereqEligible` is THREE-VALUED — \"eligible\", \"not_eligible\"," +
-  " or \"undetermined\" — never a boolean. \"undetermined\" means the stated " +
+  'urses). `prereqEligible` is THREE-VALUED — "eligible", "not_eligible",' +
+  ' or "undetermined" — never a boolean. "undetermined" means the stated ' +
   "rule cannot be decided from the structured data (an OR it cannot settl" +
   "e, a standing, consent, major or admission gate, text that did not par" +
   "se, or a course not in the catalog); READ `prereqText` and say what th" +
@@ -499,7 +499,8 @@ const EXPECTED_DESCRIPTION =
   "eats_only, subjects (narrow to subject codes). Answers list whole COUR" +
   "SES, ranked — prerequisites met first, then those that unlock more of " +
   "the program's later planned courses (unlocks), then open seats; also_c" +
-  "ounts_for only breaks ties — the top `limit` (default 12) with their s" +
+  "ounts_for only breaks ties (double_counting_policy quotes and links " +
+  "the catalog year's rule behind it) — the top `limit` (default 12) with their s" +
   "ections; `more` and `offset` page on and by_subject says where the res" +
   "t are, so ask the student for a preference rather than listing everyth" +
   "ing. A course with many sections shows its most open few. A requiremen" +

@@ -38,6 +38,7 @@ const ENGL_URL =
       "gen_ed_category",
       "course",
       "registrar_requirement",
+      "academic_regulation",
     ),
   );
   db.exec(`
@@ -48,6 +49,9 @@ const ENGL_URL =
     INSERT INTO gen_ed_category (catalog_year_id, name, allowed_courses, subcategories) VALUES
       (2, 'Arts and Humanities', '[]',
         '[{"name":"Literature","allowed_courses":["ENGL 2120"]},{"name":"Non-Literature","allowed_courses":[]}]');
+    INSERT INTO academic_regulation (catalog_year_id, section, text) VALUES
+      (1, 'Double Major', 'A student may be awarded a double major.'),
+      (1, 'Double-Counting of Coursework', 'Courses that meet General Education requirements may double-count.');
     INSERT INTO course (code, subject, number, source_url)
       VALUES ('ENGL 2120', 'ENGL', '2120', '${ENGL_URL}');
   `);
@@ -288,4 +292,17 @@ test("a course found nowhere is flagged unknown", async () => {
   assert.equal(z.known, false);
   assert.match(z.note, /not in the catalog/);
   assert.equal("known" in course(b, "ENGL 2120"), false);
+});
+
+test("the answer quotes that year's double-counting policy and links it", async () => {
+  const b = await ok({
+    courses: ["GC 4400"],
+    program: GC,
+    catalog_year: "2025-2026",
+  });
+  assert.deepEqual(b.double_counting_policy, {
+    section: "Double-Counting of Coursework",
+    text: "Courses that meet General Education requirements may double-count.",
+    catalog: "https://catalog.clemson.edu/content.php?catoid=46&navoid=1771",
+  });
 });
