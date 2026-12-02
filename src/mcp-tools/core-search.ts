@@ -228,7 +228,30 @@ function toEngineSections(sections: ClemsonSection[]): EngineSection[] {
     seatsAvailable: s.seatsAvailable,
     instructors: s.instructors.map((i) => i.name),
     meetings: toEngineMeetings(s.meetings),
+    ...(s.attributes?.length
+      ? { attributes: s.attributes.map((a) => a.code).sort() }
+      : {}),
   }));
+}
+
+function withLiveNames<T extends { sections: EngineSection[] }>(
+  page: T,
+  fetched: ClemsonSection[],
+): T {
+  return { ...page, ...liveAttributeNames(page.sections, fetched) };
+}
+
+/** What each tag on the shown live sections means, as the snapshot path says. */
+function liveAttributeNames(
+  shown: EngineSection[],
+  fetched: ClemsonSection[],
+): { attribute_names?: Record<string, string> } {
+  const codes = new Set(shown.flatMap((s) => s.attributes ?? []));
+  const names: Record<string, string> = {};
+  for (const s of fetched)
+    for (const a of s.attributes ?? [])
+      if (codes.has(a.code) && a.description) names[a.code] = a.description;
+  return Object.keys(names).length ? { attribute_names: names } : {};
 }
 
 /** CRNs in `crns` that don't have a section row for `term` in the snapshot. */
@@ -276,6 +299,7 @@ const NARROWING_ARGS = [
   "no_meeting_before",
   "no_meeting_after",
   "open_seats_only",
+  "attribute",
 ];
 
 function withAbsenceNote<T extends { totalCount: number; scope?: string }>(
@@ -295,6 +319,7 @@ function withAbsenceNote<T extends { totalCount: number; scope?: string }>(
     "no_meeting_before",
     "no_meeting_after",
     "open_seats_only",
+    "attribute",
     "refresh",
   ]) {
     if (args[k] !== undefined && args[k] !== "" && args[k] !== false)
@@ -388,6 +413,14 @@ export function makeSearchClasses(
             type: "boolean",
             description: "Only return sections with seats available.",
           },
+          attribute: {
+            type: "string",
+            description:
+              "A Banner section tag, e.g. 'GLCH' (Global Challenges), 'NONL', " +
+              "'LIT', 'NSWL', 'SOSC': only sections carrying it. Needs no " +
+              "subject (not with refresh). Each section lists its tags in " +
+              "`attributes`; `attribute_names` says what they mean.",
+          },
           max: {
             type: "integer",
             description: "Max sections to return (default 50, capped at 500).",
@@ -422,12 +455,15 @@ export function makeSearchClasses(
       const courseNumber = strOrUndef(args.course_number);
       const roomScope =
         !args.refresh && namesRoom(strOrUndef(args.building_room));
-      if (!subject && !courseNumber && !roomScope) {
+      const attribute = strOrUndef(args.attribute)?.trim().toUpperCase();
+      const attributeScope = !args.refresh && !!attribute;
+      if (!subject && !courseNumber && !roomScope && !attributeScope) {
         return err(
           "subject or course_number is required to scope the search (e.g. " +
             "subject: 'CPSC') — an unscoped whole-term search is not " +
-            "supported; add a subject and/or course_number, or name a room " +
-            "in building_room (e.g. 'Godfrey 201'; not with refresh).",
+            "supported; add a subject and/or course_number, name a room " +
+            "in building_room (e.g. 'Godfrey 201'), or give an attribute " +
+            "(e.g. 'GLCH'); the last two not with refresh.",
         );
       }
 
@@ -509,6 +545,11 @@ export function makeSearchClasses(
         if (!whole) return unavailable;
 
         let sections = toEngineSections(fetched);
+        if (attribute) {
+          sections = sections.filter((s) =>
+            (s.attributes ?? []).includes(attribute),
+          );
+        }
         if (instructorFilter) {
           sections = sections.filter((s) =>
             matchesInstructor(s.instructors, instructorFilter),
@@ -533,10 +574,13 @@ export function makeSearchClasses(
         return okJson(
           withAbsenceNote(
             {
-              ...pageOrNarrow(sections, {
-                max: numOrUndef(args.max),
-                offset: numOrUndef(args.offset),
-              }),
+              ...withLiveNames(
+                pageOrNarrow(sections, {
+                  max: numOrUndef(args.max),
+                  offset: numOrUndef(args.offset),
+                }),
+                fetched,
+              ),
               snapshotDate: result.snapshotDate,
               scope: result.scope,
             },
@@ -557,6 +601,7 @@ export function makeSearchClasses(
         noMeetingBefore: strOrUndef(args.no_meeting_before),
         noMeetingAfter: strOrUndef(args.no_meeting_after),
         openSeatsOnly: Boolean(args.open_seats_only),
+        attribute,
         max: numOrUndef(args.max),
         offset: numOrUndef(args.offset),
       });

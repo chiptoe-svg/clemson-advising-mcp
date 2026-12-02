@@ -20,6 +20,16 @@ import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
 
 const MAX_COURSES = 20;
 
+/** The university-wide gen-ed areas a Banner tag decides (catalog-read's
+ *  genEdListsForAttributes keys). */
+const GEN_ED_AREAS: Record<string, string> = {
+  LIT: "Arts and Humanities (Literature)",
+  NONL: "Arts and Humanities (Non-Literature)",
+  NSWL: "Natural Sciences with Lab",
+  SOSC: "Social Sciences",
+  GLCH: "Global Challenges",
+};
+
 let genEdPages: Record<string, string> | null = null;
 /** The newest catalog year's General Education page. */
 function genEdPage(): string | null {
@@ -83,7 +93,10 @@ export const checkCourseRequirements: McpToolDefinition = {
       "count for': Degree Works places a class once per audit, and the " +
       "student's own audit is the final word. Cite each answer with its " +
       "sources.catalog link as one short word, e.g. [catalog](url) — never a " +
-      "long printed URL. Up to 20 courses per call. Read-only, no login.",
+      "long printed URL. Without program: only the university-wide gen-ed " +
+      "areas (LIT, NONL, NSWL, SOSC, GLCH) each course counts for, from " +
+      "its Banner section tags — a program may still narrow them. Up to 20 " +
+      "courses per call. Read-only, no login.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -95,7 +108,8 @@ export const checkCourseRequirements: McpToolDefinition = {
         program: {
           type: "string",
           description:
-            'Program name as the catalog lists it, e.g. "Graphic Communications, BS".',
+            'Program name as the catalog lists it, e.g. "Graphic Communications, BS". ' +
+            "Optional: leave it out for a gen-ed-only answer.",
         },
         catalog_year: {
           type: "string",
@@ -116,7 +130,7 @@ export const checkCourseRequirements: McpToolDefinition = {
             'student\'s audit, e.g. {"ENGL 2120": ["LIT", "CCA"]}. These win.',
         },
       },
-      required: ["courses", "program"],
+      required: ["courses"],
       additionalProperties: false,
     },
   },
@@ -142,8 +156,18 @@ export const checkCourseRequirements: McpToolDefinition = {
       return err(
         `not course codes: ${bad.join(", ")} (expected e.g. "GC 4400")`,
       );
+    const term = typeof args.term === "string" ? args.term.trim() : undefined;
+    const callerTags: Record<string, string[]> = {};
+    if (args.attributes && typeof args.attributes === "object")
+      for (const [k, v] of Object.entries(args.attributes as object)) {
+        const code = courseCode(k);
+        if (code && Array.isArray(v))
+          callerTags[code] = v.filter(
+            (x): x is string => typeof x === "string",
+          );
+      }
     if (typeof args.program !== "string" || !args.program.trim())
-      return err('program is required, e.g. "Graphic Communications, BS"');
+      return okJson(genEdOnly(codes, term, callerTags));
     const resolved = resolveHeldProgram(args.program);
     if ("error" in resolved) return err(resolved.error);
     const program = resolved.program;
@@ -163,16 +187,6 @@ export const checkCourseRequirements: McpToolDefinition = {
           "requires that year.",
       );
 
-    const callerTags: Record<string, string[]> = {};
-    if (args.attributes && typeof args.attributes === "object")
-      for (const [k, v] of Object.entries(args.attributes as object)) {
-        const code = courseCode(k);
-        if (code && Array.isArray(v))
-          callerTags[code] = v.filter(
-            (x): x is string => typeof x === "string",
-          );
-      }
-    const term = typeof args.term === "string" ? args.term.trim() : undefined;
     const banner = courseTags(codes, term);
     const catalogFacts = getGcRequirementFacts(year, program, codes);
     const facts = {
@@ -269,5 +283,91 @@ export const checkCourseRequirements: McpToolDefinition = {
     });
   },
 };
+
+/** No program given (Chip, 2026-12-02): Banner's section tags are the best
+ *  measure of a gen-ed in a vacuum, so answer the university-wide areas from
+ *  them (then the newest gen-ed list). Only yes answers are listed: without a
+ *  program every untagged area would be a substitution-only maybe. */
+function genEdOnly(
+  codes: string[],
+  term: string | undefined,
+  callerTags: Record<string, string[]>,
+) {
+  const banner = courseTags(codes, term);
+  const catalogFacts = getGcRequirementFacts("", "", codes);
+  const genEdLists = withDwAttributeLists(catalogFacts.genEdLists);
+  const genEd = genEdPage();
+  const courses = codes.map((code) => {
+    const fromCaller = callerTags[code];
+    const fromBanner = banner.get(code);
+    const f: CourseFacts = fromCaller
+      ? { tags: fromCaller, tagSource: "caller", genEdLists }
+      : fromBanner
+        ? { tags: fromBanner.tags, tagSource: "banner", genEdLists }
+        : { tags: null, tagSource: null, genEdLists };
+    const gen_ed = Object.entries(GEN_ED_AREAS).flatMap(([area, name]) => {
+      const v = matchCourse(
+        {
+          options: [
+            {
+              subject: "@",
+              number: "@",
+              numberEnd: null,
+              attributes: [area],
+              resident: false,
+            },
+          ],
+          except: [],
+        },
+        code,
+        f,
+      );
+      return v?.verdict === "yes"
+        ? [
+            {
+              area,
+              name,
+              verdict: v.verdict,
+              reason: v.reason,
+              sources: genEd ? { catalog: genEd } : {},
+            },
+          ]
+        : [];
+    });
+    const known = !!catalogFacts.courseUrls[code] || !!fromBanner;
+    return {
+      course: code,
+      ...(known
+        ? {}
+        : {
+            known: false,
+            note:
+              `${code} is not in the catalog or any held term's schedule — ` +
+              "check the code before relying on this answer",
+          }),
+      tags_from: fromCaller
+        ? "caller"
+        : fromBanner
+          ? `banner ${fromBanner.term}`
+          : "catalog list",
+      ...(f.tags ? { tags: f.tags } : {}),
+      ...(catalogFacts.courseUrls[code]
+        ? { catalog: catalogFacts.courseUrls[code] }
+        : {}),
+      gen_ed,
+    };
+  });
+  return {
+    courses,
+    _note:
+      "No program given: university-wide gen-ed areas only, from the " +
+      "course's Banner tags (else the newest gen-ed list). A program may " +
+      "narrow which of these it accepts (e.g. a 3000-level Global " +
+      "Challenges course); give program to check its own rules. Only yes " +
+      "answers are listed: an area not listed is not shown by the course's " +
+      "tags or the gen-ed list — a maybe (a substitution could allow it), " +
+      "never a no.",
+  };
+}
 
 registerTools([checkCourseRequirements]);
