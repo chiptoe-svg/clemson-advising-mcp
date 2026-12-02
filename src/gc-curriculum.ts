@@ -155,6 +155,26 @@ export function getGcRequirementFacts(
   }
 }
 
+/** Courses a catalog rule's own wording rules out: codes in a sentence that
+ *  says "may not", "cannot", "not be used" or "does not count" (final
+ *  review I1; shared with find-requirement-sections so the two agree). */
+export function excludedByWording(rawText: unknown): Set<string> {
+  return new Set(
+    (typeof rawText === "string" ? rawText : "")
+      .split(/(?<=[.;])\s+/)
+      .filter((sentence) =>
+        /\b(may not|cannot|can ?not|not be used|(does|do|will) not count)\b/i.test(
+          sentence,
+        ),
+      )
+      .flatMap((sentence) =>
+        [...sentence.matchAll(/\b([A-Z]{2,4})\s?(\d{4})\b/g)].map(
+          (m) => `${m[1]} ${m[2]}`,
+        ),
+      ),
+  );
+}
+
 /**
  * A program's catalog requirements in Degree Works' rule shape, for programs
  * and years with no Degree Works export held (Pre-Business, catalog years
@@ -219,20 +239,7 @@ export function catalogRulesAsDw(
         // A course the rule's own wording rules out ("ENSP 2000 may not be
         // used to fulfill …") is listed in explicit_courses too (final
         // review I1): it is an exception, not an option.
-        const excluded = new Set(
-          (typeof x.raw_text === "string" ? x.raw_text : "")
-            .split(/(?<=[.;])\s+/)
-            .filter((sentence) =>
-              /\b(may not|cannot|can ?not|not be used|(does|do|will) not count)\b/i.test(
-                sentence,
-              ),
-            )
-            .flatMap((sentence) =>
-              [...sentence.matchAll(/\b([A-Z]{2,4})\s?(\d{4})\b/g)].map(
-                (m) => `${m[1]} ${m[2]}`,
-              ),
-            ),
-        );
+        const excluded = excludedByWording(x.raw_text);
         const codes = [
           ...(Array.isArray(x.explicit_courses) ? x.explicit_courses : []),
           ...(Array.isArray(x.advisor_courses) ? x.advisor_courses : []),

@@ -19,6 +19,7 @@ import { openScheduleDb, getScheduleDbMeta } from "../clemson-schedule-db.js";
 import { querySectionsEngine, type EngineSection } from "./section-query.js";
 import { resolveTerm } from "../term-resolve.js";
 import {
+  excludedByWording,
   getGcRequirementRules as getGcRequirementRulesLive,
   programUnlocksFor,
 } from "../gc-curriculum.js";
@@ -175,10 +176,38 @@ function getRequirementRule(
   } catch {
     return null;
   }
+  // The advisor allow/deny sets and the rule's own exclusion wording, as
+  // check-course-requirements applies them (Chip, 2026-12-02: STAT 2300 is
+  // denied for business Social Science, yet this tool listed it).
+  const denied = excludedByWording(parsed.raw_text);
+  const allowed: string[] = [];
+  try {
+    const prog = db
+      .prepare(
+        `SELECT p.name AS name, cy.label AS year FROM program p
+           JOIN catalog_year cy ON cy.id = p.catalog_year_id WHERE p.id = ?`,
+      )
+      .get(programId) as { name: string; year: string } | undefined;
+    if (prog)
+      for (const r of db
+        .prepare(
+          "SELECT code, action FROM advisor_course WHERE program = ? AND slot_type = ? " +
+            "AND (catalog_year IS NULL OR catalog_year = ?)",
+        )
+        .all(prog.name, row.slot_type, prog.year) as {
+        code: string;
+        action: string;
+      }[])
+        r.action === "deny" ? denied.add(r.code) : allowed.push(r.code);
+  } catch {
+    // A catalog without advisor_course: the published list alone.
+  }
   return {
     slot_type: row.slot_type,
     total_credits: parsed.total_credits ?? 0,
-    explicit_courses: parsed.explicit_courses ?? [],
+    explicit_courses: [
+      ...new Set([...(parsed.explicit_courses ?? []), ...allowed]),
+    ].filter((c) => !denied.has(c)),
     raw_text: parsed.raw_text ?? "",
   };
 }
