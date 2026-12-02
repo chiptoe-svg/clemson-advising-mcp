@@ -798,7 +798,11 @@ export async function fetchBackfillFields(
   pageDelayMs = BACKFILL_PAGE_DELAY_MS,
 ): Promise<Map<
   string,
-  { crossList: string | null; creditHours: number | null }
+  {
+    crossList: string | null;
+    creditHours: number | null;
+    attributes?: SectionAttribute[];
+  }
 > | null> {
   const fetched = await fetchSectionsPaged(
     term,
@@ -811,7 +815,11 @@ export async function fetchBackfillFields(
   return new Map(
     fetched.sections.map((s) => [
       s.crn,
-      { crossList: s.crossList ?? null, creditHours: s.creditHours },
+      {
+        crossList: s.crossList ?? null,
+        creditHours: s.creditHours,
+        attributes: s.attributes,
+      },
     ]),
   );
 }

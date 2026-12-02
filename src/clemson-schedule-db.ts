@@ -434,6 +434,8 @@ export function writeScheduleSlice(
 export interface BackfillFields {
   crossList: string | null;
   creditHours: number | null;
+  /** Banner's section attributes; absent = not fetched, rows left alone. */
+  attributes?: { code: string; description: string | null }[];
 }
 
 /**
@@ -454,6 +456,8 @@ export function backfillBannerFields(
       ok: true;
       labeled: number;
       creditsChanged: number;
+      /** Attribute rows written (2026-12-02). */
+      attributeRows: number;
       unknownCrns: number;
       /** Snapshot CRNs the fetch lacked: their labels stay unknown. */
       missingFromFetch: number;
@@ -474,6 +478,8 @@ export function backfillBannerFields(
     let creditsChanged = 0;
     let unknownCrns = 0;
     let missingFromFetch = 0;
+    let attributeRows = 0;
+    let attributesFetched = true;
     try {
       db.transaction(() => {
         if (!snapshotHasColumn(db, "cross_list"))
@@ -484,6 +490,13 @@ export function backfillBannerFields(
         const set = db.prepare(
           "UPDATE sections SET cross_list = ?, credit_hours = ? WHERE crn = ? AND term = ?",
         );
+        db.exec(SECTION_ATTRIBUTES_DDL);
+        const clearAttrs = db.prepare(
+          "DELETE FROM section_attributes WHERE crn = ? AND term = ?",
+        );
+        const addAttr = db.prepare(
+          "INSERT OR REPLACE INTO section_attributes (crn, term, code, description) VALUES (?,?,?,?)",
+        );
         for (const [crn, f] of fields) {
           const row = get.get(crn, term) as
             { credit_hours: number | null } | undefined;
@@ -492,6 +505,14 @@ export function backfillBannerFields(
             continue;
           }
           set.run(f.crossList, f.creditHours, crn, term);
+          if (f.attributes === undefined) attributesFetched = false;
+          else {
+            clearAttrs.run(crn, term);
+            for (const at of f.attributes) {
+              addAttr.run(crn, term, at.code, at.description);
+              attributeRows++;
+            }
+          }
           if (f.crossList) labeled++;
           if (row.credit_hours !== f.creditHours) creditsChanged++;
         }
@@ -503,6 +524,11 @@ export function backfillBannerFields(
         if (missingFromFetch === 0)
           db.prepare("INSERT OR REPLACE INTO meta VALUES (?, ?)").run(
             "cross_list",
+            "recorded",
+          );
+        if (missingFromFetch === 0 && attributesFetched)
+          db.prepare("INSERT OR REPLACE INTO meta VALUES (?, ?)").run(
+            "attributes",
             "recorded",
           );
       })();
@@ -521,6 +547,7 @@ export function backfillBannerFields(
       ok: true,
       labeled,
       creditsChanged,
+      attributeRows,
       unknownCrns,
       missingFromFetch,
       recorded: missingFromFetch === 0,

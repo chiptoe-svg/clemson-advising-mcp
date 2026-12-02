@@ -1,8 +1,9 @@
 // One-off: correct past-term snapshots from Banner (2026-10-30) — add the
 // cross-list labels (not kept before) and fix credit hours (variable-credit
-// sections were stored at the course minimum before 3e8c25a). Fetches each
-// term once (~22 requests) and changes those two columns only: past terms
-// stay frozen otherwise.
+// sections were stored at the course minimum before 3e8c25a). Since
+// 2026-12-02 it also writes each section's Banner attributes (NONL, GLCH, …)
+// into section_attributes. Fetches each term once (~22 requests) and changes
+// only those: past terms stay frozen otherwise.
 //
 //   npm run clemson:backfill -- 202601 202508
 //
@@ -80,7 +81,8 @@ for (const term of terms) {
   }
   console.log(
     `${term}: ${r.labeled} cross-listed section(s) labeled, ` +
-      `${r.creditsChanged} credit-hour value(s) corrected; ` +
+      `${r.creditsChanged} credit-hour value(s) corrected, ` +
+      `${r.attributeRows} attribute row(s) written; ` +
       `${r.unknownCrns} Banner CRN(s) not in the snapshot, ignored.`,
   );
   if (!r.recorded)

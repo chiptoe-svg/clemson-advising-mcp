@@ -167,6 +167,7 @@ test("backfill sets labels and corrects credits; every other value stays as reco
     ok: true,
     labeled: 2,
     creditsChanged: 1,
+    attributeRows: 0,
     unknownCrns: 1,
     missingFromFetch: 0,
     recorded: true,
