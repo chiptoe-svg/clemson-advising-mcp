@@ -259,17 +259,34 @@ export function catalogRulesAsDw(
           ),
         );
       }
+      // A footnote may limit a plan course to one major ("Students planning
+      // to major in Accounting should take STAT 2300"): the label says so.
+      const footnote = new Map(plan.footnotes.map((f) => [f.number, f.text]));
+      const onlyFor = (code: string, refs: unknown[]): string | null => {
+        for (const n of refs) {
+          const m =
+            /students planning to major in ([^.]+?) should take ([A-Z]{2,4} \d{4})/i.exec(
+              footnote.get(Number(n)) ?? "",
+            );
+          if (m && m[2] === code) return m[1].trim();
+        }
+        return null;
+      };
       for (const g of plan.groups)
         for (const it of g.items) {
-          if (it.kind === "fixed_course" && it.course_code)
+          if (it.kind === "fixed_course" && it.course_code) {
+            const major = onlyFor(it.course_code, it.footnote_refs);
             out.push(
               rule(
                 `catalog:course:${it.course_code}`,
-                `Required course ${it.course_code}`,
+                major
+                  ? `Required course ${it.course_code} (for students planning to major in ${major})`
+                  : `Required course ${it.course_code}`,
                 course(it.course_code),
                 it.credits,
               ),
             );
+          }
           else if (it.kind === "choice" && it.one_of.length)
             out.push(
               rule(

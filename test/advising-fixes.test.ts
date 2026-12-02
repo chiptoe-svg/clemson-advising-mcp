@@ -98,6 +98,10 @@ const PB = "Pre-Business";
       ('ENGL 2130', 'ENGL', '2130', '[]');
     INSERT INTO course (code, subject, number, prereq_text, prereq_parsed) VALUES
       ('FIN 3110', 'FIN', '3110', 'ENGL 2130 or PSYC 3090', '["ENGL 2130", "PSYC 3090"]');
+    INSERT INTO plan_item (group_id, kind, course_code, slot_type, credits, footnote_refs, ordering)
+      VALUES (2, 'fixed_course', 'STAT 2300', NULL, 3, '[3]', 6);
+    INSERT INTO footnote (program_id, number, text) VALUES
+      (2, 3, 'Students planning to major in Accounting should take STAT 2300. All other students should select from ANTH 2010, PSYC 2010, or SOC 2010 to fulfill a general education social science requirement.');
     INSERT INTO advisor_course (program, slot_type, code, action, note) VALUES
       ('${PB}', 'Social Science Requirement', 'STAT 2300', 'deny',
        'registrar files STAT 2300 under DEPARTMENTAL MATHEMATICS');
@@ -478,4 +482,18 @@ test("find-requirement-sections drops a course the rule's wording rules out", as
   assert.equal(r.isError, undefined, text(r));
   const codes = JSON.parse(text(r)).courses.map((c: any) => c.course);
   assert.ok(!codes.includes("ENSP 2000"));
+});
+
+// Chip: "do all the open items" — Pre-Business lists STAT 2300 and ACCT
+// 2010 as plan courses, but their footnotes make them required only for
+// students planning to major in Accounting.
+test("a plan course its footnote limits to one major says so", async () => {
+  const b = await ccr({ courses: ["STAT 2300"], program: PB });
+  const labels = b.courses[0].counts_for.map((x: any) => x.label);
+  assert.ok(
+    labels.includes(
+      "Required course STAT 2300 (for students planning to major in Accounting)",
+    ),
+    JSON.stringify(labels),
+  );
 });
