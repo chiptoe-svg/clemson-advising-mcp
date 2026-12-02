@@ -6,7 +6,8 @@ import type Database from "better-sqlite3";
 
 import { courseTags } from "./clemson-schedule-db.js";
 import { loadDwRules, withDwAttributeLists, type DwRule } from "./dw-rules.js";
-import { getGcRequirementFacts } from "./gc-curriculum.js";
+import { catalogRulesAsDw, getGcRequirementFacts } from "./gc-curriculum.js";
+import { GEN_ED_AREAS, genEdAreaOf } from "./gen-ed-areas.js";
 import {
   matchCourse,
   type CourseFacts,
@@ -106,7 +107,7 @@ export function alsoCountsFor(
 }
 
 export type RegistrarLookup =
-  | { kind: "none"; labels: string[] }
+  | { kind: "none"; labels: string[]; held: boolean }
   | { kind: "open"; label: string; accepts: string; hasExcept: boolean }
   | { kind: "error"; message: string }
   | {
@@ -118,6 +119,9 @@ export type RegistrarLookup =
         need: number | null;
         unit: "classes" | "credits" | null;
         shared: boolean;
+        /** Where the rule came from: Degree Works' export, or the area's
+         *  Banner tag when no export is held. */
+        rules_from: "degree works" | "banner tags";
         maybe_count: number;
         maybe_examples: { course: string; reason: string }[];
       };
@@ -139,11 +143,39 @@ export function registrarRequirementCourses(
   name: string,
   subjects: readonly string[] = [],
 ): RegistrarLookup {
-  const rules = loadDwRules(program, year);
-  if (!rules) return { kind: "none", labels: [] };
-  const matched = rulesNamed(rules, name);
+  const held = loadDwRules(program, year);
+  const rules = held ?? [];
+  let matched = rulesNamed(rules, name);
+  // A catalog plan's gen-ed slot ("Global Challenges Requirement"): Degree
+  // Works' own rules for that area where held — by attribute, else by the
+  // area's words in their labels — and never wider (final review: business
+  // majors list ANTH/PSYC/SOC 2010 by code, not by SOSC tag). With no export
+  // held, any course carrying the area's tag, but only when the program's
+  // plan has that gen-ed slot (logic review 2026-12-02).
+  let fromTags = false;
+  const area = matched.length === 0 ? genEdAreaOf(name) : null;
+  if (area && held) {
+    matched = rules.filter(
+      (r) =>
+        r.options.length > 0 &&
+        r.options.every((o) => o.attributes.includes(area)),
+    );
+    if (matched.length === 0) matched = rulesNamed(rules, GEN_ED_AREAS[area]);
+  } else if (area) {
+    const slot = catalogRulesAsDw(year, program)?.find(
+      (r) => r.id === `gen-ed:${area}`,
+    );
+    if (slot) {
+      matched = [slot];
+      fromTags = true;
+    }
+  }
   if (matched.length === 0)
-    return { kind: "none", labels: [...new Set(rules.map((r) => r.label))] };
+    return {
+      kind: "none",
+      labels: [...new Set(rules.map((r) => r.label))],
+      held: !!held,
+    };
   const head = heading(matched);
   if (!head)
     return {
@@ -218,6 +250,7 @@ export function registrarRequirementCourses(
       need: matched.length === 1 ? first.need : null,
       unit: matched.length === 1 ? first.unit : null,
       shared: matched.some((r) => r.shared),
+      rules_from: fromTags ? "banner tags" : "degree works",
       maybe_count: maybe.length,
       maybe_examples: maybe.slice(0, 5),
     },

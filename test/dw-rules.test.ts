@@ -45,6 +45,7 @@ test("only course rules are rules; block and audit rows are not", () => {
       numberEnd: null,
       attributes: [],
       resident: false,
+      minGrade: null,
     },
   ]);
   assert.equal(byId("10").need, 1);
@@ -71,6 +72,7 @@ test("a Subset's options keep their own ranges, attributes and residency, and in
       numberEnd: "2999",
       attributes: ["GLCH"],
       resident: false,
+      minGrade: null,
     },
     {
       subject: "@",
@@ -78,6 +80,7 @@ test("a Subset's options keep their own ranges, attributes and residency, and in
       numberEnd: "4999",
       attributes: ["GLCH"],
       resident: true,
+      minGrade: null,
     },
   ]);
   assert.equal(g.parent?.label, "GENERAL EDUCATION - Global Challenges (6 Cr)");
@@ -93,6 +96,7 @@ test("a Choose-from-N group's options carry the group", () => {
     id: "24",
     label: "GENERAL EDUCATION - Oral Communication (3 Cr)",
     needed: 2,
+    of: 2,
   });
 });
 

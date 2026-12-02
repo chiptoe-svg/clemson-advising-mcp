@@ -1,5 +1,7 @@
-// Ranking a large requirement answer (Chip, 2026-12-02): courses that count
-// twice first, then prerequisites met, then a fitting open seat, then seats.
+// Ranking a large requirement answer (Chip, 2026-12-02): prerequisites met
+// first, then how many of the program's later courses it unlocks ("way more
+// important for graduating on time"), then a fitting open seat, then seats;
+// counting twice is only the last tie-breaker (120 hours either way).
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -10,6 +12,7 @@ const c = (
   over: Partial<{
     alsoCountsFor: string[];
     prereq: "eligible" | "undetermined" | "not_eligible";
+    unlocks: number;
     openSeats: number;
     hasFittingOpenSeat: boolean;
   }> = {},
@@ -17,26 +20,28 @@ const c = (
   course,
   alsoCountsFor: [],
   prereq: "eligible" as const,
+  unlocks: 0,
   openSeats: 0,
   hasFittingOpenSeat: false,
   ...over,
 });
 
-test("counts-twice beats prerequisites, which beat seats", () => {
+test("prerequisites beat unlocks, which beat seats; counting twice only breaks ties", () => {
   const ranked = rankCourses([
     c("A 1000", { openSeats: 50, hasFittingOpenSeat: true }),
-    c("B 1000", { alsoCountsFor: ["X"], prereq: "not_eligible" }),
+    c("B 1000", { alsoCountsFor: ["X"], prereq: "not_eligible", unlocks: 9 }),
     c("C 1000", {
       prereq: "undetermined",
       openSeats: 99,
       hasFittingOpenSeat: true,
     }),
-    c("D 1000", { openSeats: 5, hasFittingOpenSeat: true }),
+    c("D 1000", { openSeats: 5, hasFittingOpenSeat: true, unlocks: 2 }),
     c("E 1000"),
+    c("F 1000", { alsoCountsFor: ["X"] }),
   ]);
   assert.deepEqual(
     ranked.map((x) => x.course),
-    ["B 1000", "A 1000", "D 1000", "E 1000", "C 1000"],
+    ["D 1000", "A 1000", "F 1000", "E 1000", "C 1000", "B 1000"],
   );
 });
 

@@ -18,7 +18,11 @@ import { CATALOG_DB } from "../config-mcp.js";
 import { openScheduleDb, getScheduleDbMeta } from "../clemson-schedule-db.js";
 import { querySectionsEngine, type EngineSection } from "./section-query.js";
 import { resolveTerm } from "../term-resolve.js";
-import { getGcRequirementRules as getGcRequirementRulesLive } from "../gc-curriculum.js";
+import {
+  getGcRequirementRules as getGcRequirementRulesLive,
+  programUnlocksFor,
+} from "../gc-curriculum.js";
+import { normalizeCourseCode } from "../catalog-read.js";
 import { UNTIMED_FILTER_NOTE } from "./section-query.js";
 import { prereqEligibility } from "../prereq-eligibility.js";
 import { assertMcpOperation } from "./permissions.js";
@@ -45,7 +49,7 @@ import {
 
 interface RequirementRule {
   slot_type: string;
-  total_credits: number;
+  total_credits: number | null;
   explicit_courses: string[];
   raw_text: string;
 }
@@ -63,6 +67,17 @@ interface CourseRow {
 // gc_advisor stores course codes with a space ("GC 3010"); Banner's schedule DB
 // stores subject_course spaceless ("GC3010"). Normalize both sides to spaceless
 // upper-case before any cross-source comparison, or every join silently misses.
+/** An answer's source, truthfully: Degree Works' rules, or (no export
+ *  held) the gen-ed area's Banner tag (final review I4). */
+function registrarSource(
+  from: "degree works" | "banner tags",
+  fetchedAt: string,
+): string {
+  return from === "banner tags"
+    ? `Banner section tags for the gen-ed area (no Degree Works export held) + Banner schedule ${fetchedAt}`
+    : `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${fetchedAt}`;
+}
+
 function normCode(code: string): string {
   return code.replace(/\s+/g, "").toUpperCase();
 }
@@ -265,8 +280,9 @@ export function makeFindRequirementSections(
         "program's latest), completed_courses, fits_around_crns, days, " +
         "no_meeting_before, no_meeting_after, exclude_days, open_seats_only, " +
         "subjects (narrow to subject codes). Answers list whole COURSES, " +
-        "ranked — those that also count for another requirement " +
-        "(also_counts_for) first, then prerequisites met, then open seats — " +
+        "ranked — prerequisites met first, then those that unlock more of " +
+        "the program's later planned courses (unlocks), then open seats; " +
+        "also_counts_for only breaks ties — " +
         "the top `limit` (default 12) with their sections; `more` and " +
         "`offset` page on and by_subject says where the rest are, so ask " +
         "the student for a preference rather than listing everything. A " +
@@ -505,6 +521,7 @@ export function makeFindRequirementSections(
         let registrar:
           Extract<RegistrarLookup, { kind: "found" }>["info"] | null = null;
         let registrarLabels: string[] = [];
+        let registrarHeld = true;
         let alsoCounts = new Map<string, string[]>();
         if (!rule && resolvedYear) {
           const found = registrarRequirementCourses(
@@ -537,12 +554,17 @@ export function makeFindRequirementSections(
             alsoCounts = found.alsoCountsFor;
             rule = {
               slot_type: found.info.label,
+              // A class-count rule has no credit total: null, never 0
+              // (review minor; need + unit carry it).
               total_credits:
-                found.info.unit === "credits" ? (found.info.need ?? 0) : 0,
+                found.info.unit === "credits" ? (found.info.need ?? null) : null,
               explicit_courses: found.courses,
               raw_text: "",
             };
-          } else registrarLabels = found.labels;
+          } else {
+            registrarLabels = found.labels;
+            registrarHeld = found.held;
+          }
         }
         if (!rule) {
           // Unknown slot — the discriminator redirect: list the valid slot
@@ -578,7 +600,12 @@ export function makeFindRequirementSections(
                 : "No requirement slots could be found for this program/catalog year.") +
               (registrarLabels.length > 0
                 ? ` Degree Works requirements: ${registrarLabels.join("; ")}.`
-                : ""),
+                : "") +
+              (registrarHeld
+                ? ""
+                : ` No Degree Works rules are held for ${programName}` +
+                  `${yearLabel ? ` ${yearLabel}` : ""}, so only the catalog's ` +
+                  "named requirement slots and the plan's gen-ed slots work."),
           );
         }
 
@@ -605,7 +632,7 @@ export function makeFindRequirementSections(
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
             _source: registrar
-              ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+              ? registrarSource(registrar.rules_from, meta.fetchedAt)
               : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
             ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
@@ -723,7 +750,7 @@ export function makeFindRequirementSections(
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
             _source: registrar
-              ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+              ? registrarSource(registrar.rules_from, meta.fetchedAt)
               : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
             ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
@@ -773,10 +800,25 @@ export function makeFindRequirementSections(
               ? ("undetermined" as const)
               : ("not_eligible" as const);
         };
+        // Chip: courses that satisfy the program's later prerequisites
+        // matter most for graduating on time.
+        const unlocksMap = resolvedYear
+          ? programUnlocksFor(
+              resolvedYear,
+              programName,
+              new Set(
+                [...completedSet].map(
+                  (c) => normalizeCourseCode(c) ?? c.toUpperCase(),
+                ),
+              ),
+            )
+          : new Map<string, string[]>();
         const ranked = rankCourses(
           courseEntries.map((c) => ({
             ...c,
             prereq: prereqOf(c.course),
+            unlocks: (unlocksMap.get(c.course) ?? []).length,
+            unlockList: unlocksMap.get(c.course) ?? [],
             openSeats: c.open_seats,
             hasFittingOpenSeat: c.open_sections > 0,
             alsoCountsFor: alsoCounts.get(c.course) ?? [],
@@ -802,6 +844,7 @@ export function makeFindRequirementSections(
             sections_total: c.sections_total,
             open_sections: c.open_sections,
             open_seats: c.open_seats,
+            ...(c.unlockList.length ? { unlocks: c.unlockList } : {}),
             ...(c.alsoCountsFor.length
               ? { also_counts_for: c.alsoCountsFor }
               : {}),
@@ -814,7 +857,7 @@ export function makeFindRequirementSections(
           applied_constraints: appliedConstraints,
           data_as_of: meta.fetchedAt,
           _source: registrar
-            ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+            ? registrarSource(registrar.rules_from, meta.fetchedAt)
             : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
           ...(registrar ? { registrar_requirement: registrar } : {}),
         };

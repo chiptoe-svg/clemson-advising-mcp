@@ -481,8 +481,8 @@ const BASE_ARGS = {
 const EXPECTED_DESCRIPTION =
   "Find sections that fill a named degree requirement slot and that the s" +
   "tudent is eligible to take (prerequisites checked against completed_co" +
-  'urses). `prereqEligible` is THREE-VALUED — "eligible", "not_eligible",' +
-  ' or "undetermined" — never a boolean. "undetermined" means the stated ' +
+  "urses). `prereqEligible` is THREE-VALUED — \"eligible\", \"not_eligible\"," +
+  " or \"undetermined\" — never a boolean. \"undetermined\" means the stated " +
   "rule cannot be decided from the structured data (an OR it cannot settl" +
   "e, a standing, consent, major or admission gate, text that did not par" +
   "se, or a course not in the catalog); READ `prereqText` and say what th" +
@@ -497,14 +497,14 @@ const EXPECTED_DESCRIPTION =
   "ear (defaults to the program's latest), completed_courses, fits_around" +
   "_crns, days, no_meeting_before, no_meeting_after, exclude_days, open_s" +
   "eats_only, subjects (narrow to subject codes). Answers list whole COUR" +
-  "SES, ranked — those that also count for another requirement (also_coun" +
-  "ts_for) first, then prerequisites met, then open seats — the top `limi" +
-  "t` (default 12) with their sections; `more` and `offset` page on and b" +
-  "y_subject says where the rest are, so ask the student for a preference" +
-  " rather than listing everything. A course with many sections shows its" +
-  " most open few. A requirement that admits any course (open_rule) answe" +
-  "rs in one line: ask for subjects. Term is optional — defaults to the c" +
-  "urrent registration term.";
+  "SES, ranked — prerequisites met first, then those that unlock more of " +
+  "the program's later planned courses (unlocks), then open seats; also_c" +
+  "ounts_for only breaks ties — the top `limit` (default 12) with their s" +
+  "ections; `more` and `offset` page on and by_subject says where the res" +
+  "t are, so ask the student for a preference rather than listing everyth" +
+  "ing. A course with many sections shows its most open few. A requiremen" +
+  "t that admits any course (open_rule) answers in one line: ask for subj" +
+  "ects. Term is optional — defaults to the current registration term.";
 
 test("registered with the exact kebab-case name and the verbatim brief description", () => {
   assert.equal(findRequirementSections.tool.name, "find-requirement-sections");

@@ -42,6 +42,7 @@ import {
   findConflicts,
   getSectionsByCrn,
   writeScheduleSlice,
+  scheduleCourseFacts,
 } from "../clemson-schedule-db.js";
 import {
   querySectionsEngine,
@@ -1375,6 +1376,19 @@ export function makeGetCourseDetails(
           // I just know nothing about it") is the dangerous one. Say it plainly.
           // (Adversarial review, 2026-08-27.)
           if (c === null || c === undefined) {
+            // The catalog lags Banner: answer from the schedule when a held
+            // term offers the course (logic review 2026-12-02).
+            const scheduled = scheduleCourseFacts(courseCode);
+            if (scheduled)
+              return okJson({
+                course: courseCode,
+                in_catalog: false,
+                in_schedule: scheduled,
+                _note:
+                  `Not in the catalog database, but Banner offers ${courseCode} ` +
+                  `(${scheduled.term}). Title, credit hours and tags are from ` +
+                  "the schedule; the description and prerequisites are unknown here.",
+              });
             return err(
               `No course "${courseCode}" in the Clemson catalog. Check the code, ` +
                 `or use find-course-in-program to see whether a program requires it.`,

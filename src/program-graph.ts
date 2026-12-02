@@ -20,6 +20,12 @@ import {
   type ProgramPlan,
 } from "./catalog-read.js";
 import {
+  describeDwOption,
+  loadDwRules,
+  type DwOption,
+  type DwRule,
+} from "./dw-rules.js";
+import {
   courseCodes,
   evaluate,
   isComplete,
@@ -71,6 +77,9 @@ export interface GraphInputs {
   };
   /** Plan courses plus their prerequisite closure. */
   courses: Map<string, CourseFacts>;
+  /** Degree Works' own rules from the What-If export, when held: they win
+   *  over the older parsed import (full labels, exact ranges). */
+  dwRules?: DwRule[] | null;
 }
 
 export type ParseState = "complete" | "partial" | "unparsed" | "stale" | "none";
@@ -256,7 +265,14 @@ export function loadGraphInputs(
     }
     frontier = next;
   }
-  return { program, catalogYear: year, plan, registrar, courses };
+  return {
+    program,
+    catalogYear: year,
+    plan,
+    registrar,
+    courses,
+    dwRules: loadDwRules(program, year),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -414,8 +430,43 @@ export function buildProgramGraph(
   const requirements: GraphRequirement[] = [];
   const reqNamesOf = new Map<string, string[]>();
   const requirementSource: ProgramGraph["requirement_source"] =
-    inp.registrar.requirements.length > 0 ? "degree_works" : "catalog_plan";
-  if (requirementSource === "degree_works") {
+    inp.dwRules?.length || inp.registrar.requirements.length > 0
+      ? "degree_works"
+      : "catalog_plan";
+  if (inp.dwRules?.length) {
+    // Logic review 2026-12-02: the export's labels are the ones
+    // check-course-requirements and find-requirement-sections use.
+    for (const r of inp.dwRules) {
+      const single = (o: DwOption) =>
+        o.subject !== "@" &&
+        o.number !== "@" &&
+        !o.numberEnd &&
+        o.attributes.length === 0;
+      const courses = r.options
+        .filter(single)
+        .map((o) => `${o.subject} ${o.number}`);
+      const other = [
+        ...r.options.filter((o) => !single(o)).map(describeDwOption),
+        ...(r.except.length
+          ? [
+              `except ${r.except
+                .map((e) => `${e.subject} ${e.number}${e.numberEnd ? `–${e.numberEnd}` : ""}`)
+                .join(", ")}`,
+            ]
+          : []),
+      ];
+      requirements.push({
+        name: r.label,
+        source: "degree_works",
+        need: r.need,
+        unit: r.unit,
+        courses,
+        ...(other.length ? { other_ways: other } : {}),
+      });
+      for (const c of courses)
+        reqNamesOf.set(c, [...(reqNamesOf.get(c) ?? []), r.label]);
+    }
+  } else if (requirementSource === "degree_works") {
     for (const r of inp.registrar.requirements) {
       const name = String(r.display_name ?? "Requirement");
       const courses = Array.isArray(r.courses) ? (r.courses as string[]) : [];
@@ -755,15 +806,20 @@ function bindingLeaves(
 
 function otherWays(r: Record<string, unknown>): string[] {
   const out: string[] = [];
-  for (const w of (r.wildcards as Record<string, unknown>[] | undefined) ??
-    []) {
+  // An attribute qualifies the level wildcards: "#1 - Any Global Challenges
+  // course" is a GLCH course at 1000-level or above, not either one
+  // (logic review 2026-12-02).
+  const tag = r.attribute ? `${String(r.attribute)} ` : "";
+  const wild = (r.wildcards as Record<string, unknown>[] | undefined) ?? [];
+  for (const w of wild) {
     if (w.type === "dept_level_min")
-      out.push(`any ${w.dept} course at ${w.min}-level or above`);
+      out.push(`any ${tag}${w.dept} course at ${w.min}-level or above`);
     else if (w.type === "level_min")
-      out.push(`any course at ${w.min}-level or above`);
+      out.push(`any ${tag}course at ${w.min}-level or above`);
     else out.push(`wildcard: ${JSON.stringify(w)}`);
   }
-  if (r.attribute) out.push(`any course with attribute ${r.attribute}`);
+  if (r.attribute && wild.length === 0)
+    out.push(`any course with attribute ${r.attribute}`);
   for (const a of (r.alternatives as Record<string, unknown>[] | undefined) ??
     []) {
     const cs = Array.isArray(a.courses) ? (a.courses as string[]) : [];

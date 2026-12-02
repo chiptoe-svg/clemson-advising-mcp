@@ -19,6 +19,13 @@ import {
   listProgramOptions,
   normalizeCourseCode,
 } from "../catalog-read.js";
+import {
+  coursesTagged,
+  scheduleCourseFacts,
+} from "../clemson-schedule-db.js";
+import { describeDwOption } from "../dw-rules.js";
+import { GEN_ED_AREAS } from "../gen-ed-areas.js";
+import { checkCourses } from "./check-course-requirements.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
 import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
@@ -201,6 +208,78 @@ export const requirementRules: McpToolDefinition = {
   },
 };
 
+/** Each gen-ed area's courses Banner tags now that the year's list lacks
+ *  (logic review 2026-12-02; Chip: the current tag counts regardless of
+ *  catalog year). */
+function taggedNow(cats: unknown): {
+  tagged_now?: {
+    term: string;
+    areas: Record<string, { name: string; tagged: number; not_on_list: string[] }>;
+  };
+} {
+  const list = Array.isArray(cats)
+    ? (cats as { name?: unknown; allowed_courses?: unknown; subcategories?: unknown }[])
+    : [];
+  const courses = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  const top = (name: string) =>
+    courses(list.find((c) => c.name === name)?.allowed_courses);
+  const sub = (re: RegExp) => {
+    const subs = list.find((c) => c.name === "Arts and Humanities")?.subcategories;
+    return courses(
+      Array.isArray(subs)
+        ? (subs as { name?: unknown; allowed_courses?: unknown }[]).find(
+            (s) => typeof s.name === "string" && re.test(s.name),
+          )?.allowed_courses
+        : undefined,
+    );
+  };
+  const yearList: Record<string, string[]> = {
+    LIT: sub(/^literature$/i),
+    NONL: sub(/^non-?lit/i),
+    NSWL: top("Natural Sciences with Lab"),
+    SOSC: top("Social Sciences"),
+    GLCH: top("Global Challenges"),
+  };
+  const now = coursesTagged(Object.keys(GEN_ED_AREAS));
+  if (!now) return {};
+  const areas: Record<string, { name: string; tagged: number; not_on_list: string[] }> = {};
+  for (const [area, name] of Object.entries(GEN_ED_AREAS)) {
+    const on = new Set(yearList[area]);
+    const tagged = now.courses[area] ?? [];
+    areas[area] = {
+      name,
+      tagged: tagged.length,
+      not_on_list: tagged.filter((c) => !on.has(c)),
+    };
+  }
+  return { tagged_now: { term: now.term, areas } };
+}
+
+/** The program's Degree Works gen-ed rules for the year, when held. */
+function programGenEdRules(
+  program: string | null | undefined,
+  year: string,
+): { program_rules?: { label: string; need: number | null; unit: string | null; accepts: string[] }[] } {
+  if (!program) return {};
+  const rules = loadDwRules(program, year);
+  if (!rules) return {};
+  const areaCodes = new Set(Object.keys(GEN_ED_AREAS));
+  const genEdRules = rules.filter(
+    (r) =>
+      /general education/i.test(r.label) ||
+      r.options.some((o) => o.attributes.some((a) => areaCodes.has(a))),
+  );
+  return {
+    program_rules: genEdRules.map((r) => ({
+      label: r.label,
+      need: r.need,
+      unit: r.unit,
+      accepts: r.options.map(describeDwOption),
+    })),
+  };
+}
+
 export const genEd: McpToolDefinition = {
   operation: "clemson.gc_gen_ed",
   category: "curriculum-extras",
@@ -216,8 +295,11 @@ export const genEd: McpToolDefinition = {
       "so LIT vs NONL questions need no guessing. " +
       "Read-only, no login. For major-specific requirements (lab science, " +
       "specialty area, technical) use get-requirement-rules instead. " +
-      "General Education is university-wide: `program` is accepted and echoed " +
-      "back, but the answer does not vary by program.",
+      "tagged_now lists, per gen-ed area, the courses Banner tags with it in " +
+      "the newest term that this year's list lacks — a course tagged when it " +
+      "is taken counts regardless of catalog year. With `program`, " +
+      "program_rules gives the program's own Degree Works gen-ed rules, " +
+      "which may narrow an area (e.g. a 3000-level Global Challenges course).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -228,9 +310,8 @@ export const genEd: McpToolDefinition = {
         program: {
           type: "string",
           description:
-            "Accepted and echoed for consistency with the other catalog " +
-            "tools. General Education does not vary by program, so this does " +
-            "not change the result.",
+            "Optional: adds program_rules, the program's Degree Works " +
+            "gen-ed rules (held programs only).",
         },
         year: { type: "string", description: YEAR_ALIAS_DESCRIPTION },
       },
@@ -247,12 +328,15 @@ export const genEd: McpToolDefinition = {
     if (!year) return err("catalog_year is required (see list-catalog-years)");
     try {
       const cats = await getGcGenEd(year);
+      const program = resolveProgramArg(args);
       // Same array-spread bug as get-requirement-rules; see the note there.
       return okJson({
         items: cats as unknown[],
-        program: resolveProgramArg(args),
+        program,
         catalog_year: year,
-        _source: `Clemson University Online Catalog, ${year} edition (gc_advisor)`,
+        ...taggedNow(cats),
+        ...programGenEdRules(program, year),
+        _source: `Clemson University Online Catalog, ${year} edition (gc_advisor) + Banner section tags`,
       });
     } catch (e) {
       return err(
@@ -503,21 +587,54 @@ export const findCourseInProgram: McpToolDefinition = {
         credits: r.credits,
       }));
 
+      // What the program's rules admit, not only where the plan names the
+      // course: a GLCH course is in no plan yet counts (logic review
+      // 2026-12-02, HUM 3060). The same answer check-course-requirements gives.
+      const admits = subjectOnly
+        ? null
+        : checkCourses([withSpace], program, year, undefined, {});
+      const canCountFor =
+        admits && !("error" in admits)
+          ? (
+              admits.courses[0]?.counts_for as {
+                label: string;
+                verdict: string;
+                reason: string;
+              }[]
+            )
+              .filter((x) => x.verdict !== "no")
+              .map((x) => ({
+                label: x.label,
+                verdict: x.verdict,
+                reason: x.reason,
+              }))
+          : [];
+      const named = plan_appearances.length > 0 || ruleRows.length > 0;
+
       return okJson({
         query: withSpace,
         matched_as: subjectOnly ? "subject_prefix" : "course_code",
         program,
         catalog_year: year,
-        found: plan_appearances.length > 0 || ruleRows.length > 0,
+        found: named,
         plan_appearances,
         requirement_rule_mentions: ruleRows.map((r) => ({
           slot_type: r.slot_type,
           rule: r.rule,
         })),
-        _note:
-          plan_appearances.length === 0 && ruleRows.length === 0
-            ? `"${withSpace}" does not appear in ${program} for ${year}. This search covered BOTH the semester plan and the requirement rules, so this absence is authoritative for this program/year.`
-            : undefined,
+        ...(admits && !("error" in admits)
+          ? { can_count_for: canCountFor, rules_from: admits.rules_from }
+          : {}),
+        _note: named
+          ? undefined
+          : canCountFor.some((x) => x.verdict === "yes")
+            ? `"${withSpace}" is not named in ${program}'s ${year} plan or requirement rules, but the program's rules admit it: see can_count_for (check-course-requirements gives the full answer).`
+            : canCountFor.length > 0
+              ? `"${withSpace}" is not named in ${program}'s ${year} plan or requirement rules, but it may count: see can_count_for (maybe = the data cannot decide; the student's audit can).`
+              : `"${withSpace}" does not appear in ${program} for ${year}. This search covered BOTH the semester plan and the requirement rules` +
+                (subjectOnly || !admits || "error" in admits
+                  ? "."
+                  : ", and no requirement of the program admits it without a substitution."),
         _source: `Clemson University Online Catalog, ${year} edition (gc_advisor)`,
       });
     } catch (e) {
@@ -698,9 +815,17 @@ export const getCourse: McpToolDefinition = {
         found: {
           type: "boolean",
           description:
-            "True if this catalog has an entry for the course. FALSE IS AUTHORITATIVE — " +
-            "the catalog was read and has no such course. A catalog that could not be " +
-            "read returns an ERROR instead, never false.",
+            "True if this catalog has an entry for the course. False: the catalog " +
+            "was read and has no entry — but the catalog lags new courses, so " +
+            "check in_schedule: when present, Banner offers the course anyway. " +
+            "A catalog that could not be read returns an ERROR instead, never false.",
+        },
+        in_schedule: {
+          type: "object",
+          description:
+            "When found is false but Banner's schedule offers the course: " +
+            "term, title, credit_hours, cross_list, tags (gen-ed and other " +
+            "section tags), sections. Absent when no held term offers it.",
         },
         title: { type: ["string", "null"] },
         credits: { type: ["string", "null"] },
@@ -782,13 +907,27 @@ export const getCourse: McpToolDefinition = {
           _source: "Clemson University Online Catalog (gc_advisor)",
         });
       }
+      // The catalog lags Banner: a course it lacks may be on the schedule
+      // (logic review 2026-12-02).
+      const scheduled = scheduleCourseFacts(code);
       return okJson({
         code,
         found: false,
         title: null,
         credits: null,
         description: null,
-        _source: "Clemson University Online Catalog (gc_advisor)",
+        ...(scheduled
+          ? {
+              in_schedule: scheduled,
+              _note:
+                `Not in the catalog database, but Banner offers ${code} ` +
+                `(${scheduled.term}): its title, credit hours and tags are in ` +
+                "in_schedule. Its description and prerequisites are unknown here.",
+            }
+          : {}),
+        _source: scheduled
+          ? "Clemson University Online Catalog (gc_advisor) + Banner schedule"
+          : "Clemson University Online Catalog (gc_advisor)",
       });
     } catch (e) {
       return err(

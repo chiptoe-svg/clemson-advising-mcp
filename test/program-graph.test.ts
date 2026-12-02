@@ -584,3 +584,73 @@ test("no Degree Works import: a slot choice is the slot, with its course as one 
   assert.equal(r.need, 3);
   assert.ok(!g.requirements.some((x) => x.name.startsWith("Choice: MATH 3020")));
 });
+
+// Logic review (2026-12-02): "#1 - Any Global Challenges course" read as two
+// alternatives, "any course at 1000-level or above" OR "any course with
+// attribute GLCH" — i.e. any course counts. It is one condition: both.
+test("a level wildcard with an attribute is one condition, not two ways", () => {
+  const inp = inputs();
+  inp.registrar = {
+    audit_date: "2026-09-01",
+    requirements: [
+      {
+        display_name: "#1 - Any Global Challenges course",
+        need: 3,
+        unit: "credits",
+        courses: [],
+        wildcards: [{ type: "level_min", min: 1000 }],
+        attribute: "GLCH",
+        alternatives: [],
+      },
+    ],
+  };
+  const g = buildProgramGraph(inp);
+  assert.deepEqual(g.requirements[0].other_ways, [
+    "any GLCH course at 1000-level or above",
+  ]);
+});
+
+test("Degree Works' own rules name requirements as check-course-requirements does", () => {
+  const inp = inputs();
+  inp.dwRules = [
+    {
+      id: "21-1",
+      label: "GENERAL EDUCATION - Global Challenges (6 Cr) › #1 - Any Global Challenges course",
+      dwLabel: "#1 - Any Global Challenges course",
+      need: 3,
+      unit: "credits",
+      options: [
+        { subject: "@", number: "1000", numberEnd: "2999", attributes: ["GLCH"], resident: false },
+        { subject: "@", number: "3000", numberEnd: "4999", attributes: ["GLCH"], resident: true },
+      ],
+      except: [],
+      shared: true,
+      group: null,
+      parent: { id: "21", label: "GENERAL EDUCATION - Global Challenges (6 Cr)" },
+      branch: null,
+    },
+    {
+      id: "9",
+      label: "Introduction to Environmental Science (3 Cr)",
+      dwLabel: "Introduction to Environmental Science (3 Cr)",
+      need: 1,
+      unit: "classes",
+      options: [{ subject: "ENSP", number: "2000", numberEnd: null, attributes: [], resident: false }],
+      except: [],
+      shared: false,
+      group: null,
+      parent: null,
+      branch: null,
+    },
+  ];
+  const g = buildProgramGraph(inp);
+  assert.equal(g.requirement_source, "degree_works");
+  const glch = g.requirements.find((r) => /Any Global Challenges/.test(r.name))!;
+  assert.match(glch.name, /^GENERAL EDUCATION - Global Challenges \(6 Cr\) › /);
+  assert.deepEqual(glch.other_ways, [
+    "any GLCH course numbered 1000–2999",
+    "any GLCH course numbered 3000–4999, taken at Clemson",
+  ]);
+  const ensp = g.requirements.find((r) => /Environmental/.test(r.name))!;
+  assert.deepEqual(ensp.courses, ["ENSP 2000"]);
+});

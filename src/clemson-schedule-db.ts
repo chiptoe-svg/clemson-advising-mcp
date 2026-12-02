@@ -1307,3 +1307,117 @@ export function courseTags(
   }
   return out;
 }
+
+/**
+ * What Banner's newest held term says of a course the catalog may not list
+ * yet (logic review 2026-12-02: 116 Spring 2027 courses, HUM 3060 among them,
+ * were "not found" by get-course). Title, credit hours, cross-list group and
+ * tags from the most recent term that offers it; null when none does.
+ */
+export function scheduleCourseFacts(code: string): {
+  term: string;
+  title: string;
+  credit_hours: number | null;
+  cross_list: string | null;
+  tags: string[] | null;
+  sections: number;
+} | null {
+  const k = courseKey(code);
+  if (!k) return null;
+  const spaceless = k.replace(" ", "");
+  let held: string[];
+  try {
+    held = fs
+      .readdirSync(scheduleDir())
+      .filter((f) => /^\d{6}\.db$/.test(f))
+      .map((f) => f.slice(0, 6))
+      .sort()
+      .reverse();
+  } catch {
+    return null;
+  }
+  for (const t of held) {
+    const db = openScheduleDb(t);
+    if (!db) continue;
+    try {
+      const rows = db
+        .prepare(
+          `SELECT title, credit_hours${crossListRecorded(db) ? ", cross_list" : ", NULL AS cross_list"}
+             FROM sections WHERE term = ? AND subject_course = ?`,
+        )
+        .all(t, spaceless) as {
+        title: string;
+        credit_hours: number | null;
+        cross_list: string | null;
+      }[];
+      if (rows.length === 0) continue;
+      const tags = attributesRecorded(db)
+        ? (
+            db
+              .prepare(
+                `SELECT DISTINCT a.code FROM section_attributes a
+                   JOIN sections s ON s.crn = a.crn AND s.term = a.term
+                  WHERE s.term = ? AND s.subject_course = ? ORDER BY a.code`,
+              )
+              .all(t, spaceless) as { code: string }[]
+          ).map((r) => r.code)
+        : null;
+      return {
+        term: t,
+        title: rows[0].title,
+        credit_hours: rows[0].credit_hours,
+        cross_list: rows.find((r) => r.cross_list)?.cross_list ?? null,
+        tags,
+        sections: rows.length,
+      };
+    } finally {
+      db.close();
+    }
+  }
+  return null;
+}
+
+/**
+ * The courses carrying each tag in the newest held term whose tags were read
+ * in full (logic review 2026-12-02: a catalog year's gen-ed list misses
+ * courses tagged since; Chip: the current tag counts regardless of year).
+ */
+export function coursesTagged(
+  tags: readonly string[],
+): { term: string; courses: Record<string, string[]> } | null {
+  let held: string[];
+  try {
+    held = fs
+      .readdirSync(scheduleDir())
+      .filter((f) => /^\d{6}\.db$/.test(f))
+      .map((f) => f.slice(0, 6))
+      .sort()
+      .reverse();
+  } catch {
+    return null;
+  }
+  for (const t of held) {
+    const db = openScheduleDb(t);
+    if (!db) continue;
+    try {
+      if (!attributesRecorded(db)) continue;
+      const rows = db
+        .prepare(
+          `SELECT DISTINCT a.code AS tag, s.subject_course AS course
+             FROM section_attributes a JOIN sections s
+               ON s.crn = a.crn AND s.term = a.term
+            WHERE a.term = ? AND a.code IN (${tags.map(() => "?").join(",")})
+            ORDER BY s.subject_course`,
+        )
+        .all(t, ...tags) as { tag: string; course: string }[];
+      const courses: Record<string, string[]> = {};
+      for (const tag of tags) courses[tag] = [];
+      for (const r of rows)
+        courses[r.tag].push(r.course.replace(/^([A-Z]+)(\d)/, "$1 $2"));
+      return { term: t, courses };
+    } finally {
+      db.close();
+    }
+  }
+  return null;
+}
