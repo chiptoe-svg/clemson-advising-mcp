@@ -65,7 +65,7 @@ the accepted forms — it is never reported as a term with no data.
 | `get-program-requirements`  | Requirement rules for a minor or certificate                                                                                       | Partial or misspelled names return candidates.                                                                                                                                                      |
 | `get-department-rules`      | A department's recorded decisions: slot allow/deny lists AND the official faculty roster (`faculty`, with `banner_name` join keys) | Departmental provenance, not published catalog. Scope-gated: absent from `tools/list` without the `clemson.department` grant — absence means your token lacks the scope, not that no roster exists. |
 | `get-department-doc`        | A department's advising-policy document                                                                                            | Same provenance and scope gate. Omit `department` to list known ids.                                                                                                                                |
-| `find-requirement-sections` | **The advising join** — sections that fill a named requirement slot AND are offered this term AND are prereq-eligible              | An unknown slot name returns the valid slot list inline, so retry from that list. Prereq check is AND-logic only (see below).                                                                       |
+| `find-requirement-sections` | **The advising join** — sections that fill a named requirement slot AND are offered this term AND are prereq-eligible              | Also takes a Degree Works requirement name or id ("Arts and Humanities (Literature)"). An unknown name returns the valid names inline, so retry from that list. Prereq check is AND-logic only (see below).                                                                       |
 | `get-program-graph`         | A whole degree as a graph: requirements, planned courses with structured prerequisite rules, chain bounds, seasons, critical path | One call for multi-semester planning. With `completed_courses` (grades optional, `"ACCT 2010:C"`) each course gets eligible / conditional / not_eligible / undetermined — prerequisite OR-logic and same-term rules are exact for plan courses. |
 | `what-if-plan`              | "What happens if…": a course moved later/earlier, a term skipped — courses that move, verdict, caveat | Use instead of deriving it from the graph. `delay_terms` counts fall/spring terms ("the following fall" from a fall term = 2). For "can this wait?", `slack` on get-program-graph already answers. |
 
@@ -157,8 +157,11 @@ per open slot → `check-conflicts` on the candidate set. For lab pairs, confirm
 - **`find-requirement-sections` needs both data sets.** It joins the Banner
   snapshot to the catalog database, so a term with no snapshot yet (a newly
   opened term before the daily refresh) errors — retry after the next refresh.
-  For programs whose rules it does not cover, use `search-classes` with course
-  codes from `get-program-plan` or `get-program-requirements`.
+  Besides the catalog's named slots it fills any Degree Works requirement of
+  the 8 programs whose rules are held ("Arts and Humanities (Literature)",
+  "Global Challenges"); `check-course-requirements` says what one course can
+  count for. For other programs, use `search-classes` with course codes from
+  `get-program-plan` or `get-program-requirements`.
 - **No standalone room tools on the advising surface.** Rooms are the
   `building_room` filter on `search-classes`. A room alone is enough
   (`building_room: "Godfrey 201"`, plus `days` if asked) to list what meets

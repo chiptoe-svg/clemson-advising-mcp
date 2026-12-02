@@ -23,6 +23,10 @@ import { UNTIMED_FILTER_NOTE } from "./section-query.js";
 import { prereqEligibility } from "../prereq-eligibility.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
+import {
+  registrarRequirementCourses,
+  type RegistrarLookup,
+} from "../registrar-sections.js";
 import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
 import {
   CATALOG_YEAR_ARG_DESCRIPTION,
@@ -250,8 +254,12 @@ export function makeFindRequirementSections(
         "catalog); READ `prereqText` and say what the rule " +
         "actually is rather than reporting the student ineligible. Roughly a " +
         "third of Clemson courses with prerequisites fall in this class. " +
-        "Requires requirement — the requirement slot " +
-        "name; an unknown name returns the valid slot list — and program, " +
+        "Requires requirement — a catalog slot name, or any Degree Works " +
+        "requirement of the program by name or id (e.g. 'Arts and " +
+        "Humanities (Literature)', 'Global Challenges'): then the sections " +
+        "listed are those whose course CAN count by the registrar's rule, " +
+        "gen-ed tags from Banner, with maybe_count for courses the data " +
+        "cannot decide; an unknown name returns both lists — and program, " +
         "which has no default. Optional: catalog_year (defaults to the " +
         "program's latest), completed_courses, fits_around_crns, days, " +
         "no_meeting_before, no_meeting_after, exclude_days, open_seats_only. " +
@@ -268,9 +276,10 @@ export function makeFindRequirementSections(
           requirement: {
             type: "string",
             description:
-              "Requirement slot to fill, from get-requirement-rules, " +
-              "e.g. 'Specialty Area Requirement'. An unknown value returns " +
-              "the valid slot list for the resolved program/catalog year.",
+              "Requirement to fill: a slot from get-requirement-rules " +
+              "(e.g. 'Specialty Area Requirement') or a Degree Works " +
+              "requirement name or id (e.g. 'Arts and Humanities " +
+              "(Literature)'). An unknown value returns the valid names.",
           },
           extra_courses: {
             type: "array",
@@ -450,7 +459,32 @@ export function makeFindRequirementSections(
         const resolvedYear =
           catalogYear ?? getCatalogYearLabelForProgram(schedDb, programId);
 
-        const rule = getRequirementRule(schedDb, programId, requirement);
+        let rule = getRequirementRule(schedDb, programId, requirement);
+        // Not a catalog slot: try the program's Degree Works requirements
+        // (2026-12-02) — "Arts and Humanities (Literature)", an id, a group.
+        let registrar:
+          Extract<RegistrarLookup, { kind: "found" }>["info"] | null = null;
+        let registrarLabels: string[] = [];
+        if (!rule && resolvedYear) {
+          const found = registrarRequirementCourses(
+            schedDb,
+            term,
+            programName,
+            resolvedYear,
+            requirement,
+          );
+          if (found.kind === "error") return err(found.message);
+          if (found.kind === "found") {
+            registrar = found.info;
+            rule = {
+              slot_type: found.info.label,
+              total_credits:
+                found.info.unit === "credits" ? (found.info.need ?? 0) : 0,
+              explicit_courses: found.courses,
+              raw_text: "",
+            };
+          } else registrarLabels = found.labels;
+        }
         if (!rule) {
           // Unknown slot — the discriminator redirect: list the valid slot
           // names inline (from gc_advisor's req-rules bridge) rather than
@@ -482,7 +516,10 @@ export function makeFindRequirementSections(
               `${yearLabel ? ` (${yearLabel})` : ""}. ` +
               (validSlots.length > 0
                 ? `Valid requirement slots: ${validSlots.join(", ")}.`
-                : "No requirement slots could be found for this program/catalog year."),
+                : "No requirement slots could be found for this program/catalog year.") +
+              (registrarLabels.length > 0
+                ? ` Degree Works requirements: ${registrarLabels.join("; ")}.`
+                : ""),
           );
         }
 
@@ -507,7 +544,10 @@ export function makeFindRequirementSections(
             sections: [],
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
-            _source: `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
+            _source: registrar
+              ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+              : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
+            ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
               "This requirement rule has no explicit course list — it may be " +
               "satisfied by a declared minor or a broad course category. " +
@@ -584,7 +624,10 @@ export function makeFindRequirementSections(
             sections: [],
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
-            _source: `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
+            _source: registrar
+              ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+              : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
+            ...(registrar ? { registrar_requirement: registrar } : {}),
             note:
               noteParts.length > 0
                 ? noteParts.join(" ")
@@ -631,7 +674,10 @@ export function makeFindRequirementSections(
           sections,
           applied_constraints: appliedConstraints,
           data_as_of: meta.fetchedAt,
-          _source: `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
+          _source: registrar
+            ? `Clemson Degree Works rules (What-If export) + Banner section attributes + Banner schedule ${meta.fetchedAt}`
+            : `Clemson University Online Catalog (gc_advisor) + Banner schedule ${meta.fetchedAt}`,
+          ...(registrar ? { registrar_requirement: registrar } : {}),
         };
         if (noteParts.length > 0) result.note = noteParts.join(" ");
 

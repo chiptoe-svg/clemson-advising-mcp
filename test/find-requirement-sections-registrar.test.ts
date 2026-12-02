@@ -1,0 +1,157 @@
+// find-requirement-sections for any Degree Works requirement (2026-12-02):
+// "find a Literature class next term". A catalog slot name keeps today's
+// path exactly; any other name is looked up among the program's Degree Works
+// rules and filled with the term's sections whose course can count.
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
+
+import { catalogFixtureDdl } from "./_catalog-fixture-ddl.ts";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "frs-registrar-"));
+process.env.STATE_DIR = TMP;
+process.env.CATALOG_DB = path.join(TMP, "catalog.db");
+fs.cpSync(
+  path.join(HERE, "fixtures", "dw-whatif"),
+  path.join(TMP, "registrar"),
+  {
+    recursive: true,
+  },
+);
+fs.mkdirSync(path.join(TMP, "clemson"), { recursive: true });
+
+const TERM = "202701";
+const PROGRAM = "Graphic Communications, BS";
+const SLOT = "GC Technical";
+{
+  const db = new Database(process.env.CATALOG_DB);
+  db.exec(
+    catalogFixtureDdl(
+      "catalog_year",
+      "program",
+      "requirement_rule",
+      "requirement_rule_effective",
+      "course",
+      "gen_ed_category",
+    ),
+  );
+  db.exec(`
+    INSERT INTO catalog_year (id, label, catoid) VALUES (1, '2025-2026', 46);
+    INSERT INTO program (id, catalog_year_id, poid, name, kind)
+      VALUES (1, 1, 501, '${PROGRAM}', 'major');
+    INSERT INTO requirement_rule (program_id, slot_type, rule) VALUES
+      (1, '${SLOT}', '{"slot_type":"${SLOT}","total_credits":6,"explicit_courses":["GC 4070"],"raw_text":"t"}');
+  `);
+  db.close();
+}
+
+const { writeScheduleDb } = await import("../src/clemson-schedule-db.ts");
+const sec = (crn: string, course: string, codes: string[]) => ({
+  term: TERM,
+  termDescription: "Spring 2027",
+  crn,
+  subjectCourse: course,
+  section: "001",
+  title: course,
+  campus: "Main",
+  scheduleType: "Lecture",
+  instructionalMethod: null,
+  partOfTerm: "1",
+  crossList: null,
+  creditHours: 3,
+  enrollment: 1,
+  maxEnrollment: 20,
+  seatsAvailable: 19,
+  waitCount: 0,
+  waitCapacity: 0,
+  open: true,
+  meetings: [],
+  instructors: [],
+  attributes: codes.map((code) => ({ code, description: null })),
+});
+writeScheduleDb({
+  term: TERM,
+  termDescription: "Spring 2027",
+  fetchedAt: "2026-12-02T00:00:00Z",
+  sectionCount: 6,
+  sections: [
+    sec("11", "ENGL2120", ["LIT", "CCA"]),
+    sec("12", "PHIL1010", ["NONL"]),
+    sec("13", "GC4070", []),
+    sec("14", "COMM1500", []),
+    sec("15", "AS1090", []),
+    sec("16", "MKT3030", ["GLCH"]),
+  ],
+});
+
+const { findRequirementSections } =
+  await import("../src/mcp-tools/clemson-advising.ts");
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+
+const text = (r: CallToolResult) => (r.content[0] as { text: string }).text;
+async function call(requirement: string) {
+  return (await findRequirementSections.handler({
+    requirement,
+    program: PROGRAM,
+    term: TERM,
+    completed_courses: [],
+  })) as CallToolResult;
+}
+async function ok(requirement: string) {
+  const r = await call(requirement);
+  assert.equal(r.isError, undefined, text(r));
+  return JSON.parse(text(r));
+}
+const courses = (b: { sections: { subjectCourse: string }[] }) =>
+  [
+    ...new Set(b.sections.map((s) => s.subjectCourse.replace(/\s/g, ""))),
+  ].sort();
+
+test("a gen-ed requirement by name returns the term's sections that can count", async () => {
+  const b = await ok("Arts and Humanities (Literature)");
+  assert.deepEqual(courses(b), ["ENGL2120"]);
+  assert.equal(b.registrar_requirement.id, "17");
+  assert.equal(b.registrar_requirement.unit, "credits");
+  assert.match(b._source, /Degree Works/);
+});
+
+test("a catalog slot name answers exactly as before", async () => {
+  const b = await ok(SLOT);
+  assert.deepEqual(courses(b), ["GC4070"]);
+  assert.equal("registrar_requirement" in b, false);
+});
+
+test("a group option, and the group itself, each fill from their own courses", async () => {
+  assert.deepEqual(courses(await ok("-AS Cluster")), ["AS1090"]);
+  assert.deepEqual(courses(await ok("Oral Communication")), [
+    "AS1090",
+    "COMM1500",
+  ]);
+});
+
+test("a Degree Works id works as the name", async () => {
+  assert.deepEqual(courses(await ok("21-1")), ["MKT3030"]);
+});
+
+// The catalog slot list in this message is covered by
+// find-requirement-sections.test.ts with an injected slot reader.
+test("an unknown name lists the Degree Works requirements", async () => {
+  const r = await call("Underwater Basketweaving");
+  assert.equal(r.isError, true);
+  assert.match(text(r), /Unknown requirement "Underwater Basketweaving"/);
+  assert.match(
+    text(r),
+    /Degree Works requirements: .*Arts and Humanities \(Literature\)/,
+  );
+});
+
+test("a name matching two different requirements asks which", async () => {
+  const r = await call("Arts and Humanities");
+  assert.equal(r.isError, true);
+  assert.match(text(r), /more than one Degree Works requirement/);
+});

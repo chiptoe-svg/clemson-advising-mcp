@@ -479,21 +479,25 @@ const BASE_ARGS = {
 // Updated in Phase B4: `program` is now required (no GC default) and
 // catalog_year is called out as defaulting to the program's latest.
 const EXPECTED_DESCRIPTION =
-  "Find sections that fill a named degree requirement slot and that the" +
-  " student is eligible to take (prerequisites checked against complete" +
-  'd_courses). `prereqEligible` is THREE-VALUED — "eligible", "not_elig' +
-  'ible", or "undetermined" — never a boolean. "undetermined" means the' +
-  " stated rule cannot be decided from the structured data (an OR it" +
-  " cannot settle, a standing, consent, major or admission gate, text" +
-  " that did not parse, or a course not in the catalog);" +
-  " READ `prereqText` and say what the rule actually is rather than rep" +
-  "orting the student ineligible. Roughly a third of Clemson courses wi" +
-  "th prerequisites fall in this class. Requires requirement — the requ" +
-  "irement slot name; an unknown name returns the valid slot list — and" +
-  " program, which has no default. Optional: catalog_year (defaults to " +
-  "the program's latest), completed_courses, fits_around_crns, days, no" +
-  "_meeting_before, no_meeting_after, exclude_days, open_seats_only. Te" +
-  "rm is optional — defaults to the current registration term.";
+  "Find sections that fill a named degree requirement slot and that the s" +
+  "tudent is eligible to take (prerequisites checked against completed_co" +
+  'urses). `prereqEligible` is THREE-VALUED — "eligible", "not_eligible",' +
+  ' or "undetermined" — never a boolean. "undetermined" means the stated ' +
+  "rule cannot be decided from the structured data (an OR it cannot settl" +
+  "e, a standing, consent, major or admission gate, text that did not par" +
+  "se, or a course not in the catalog); READ `prereqText` and say what th" +
+  "e rule actually is rather than reporting the student ineligible. Rough" +
+  "ly a third of Clemson courses with prerequisites fall in this class. R" +
+  "equires requirement — a catalog slot name, or any Degree Works require" +
+  "ment of the program by name or id (e.g. 'Arts and Humanities (Literatu" +
+  "re)', 'Global Challenges'): then the sections listed are those whose c" +
+  "ourse CAN count by the registrar's rule, gen-ed tags from Banner, with" +
+  " maybe_count for courses the data cannot decide; an unknown name retur" +
+  "ns both lists — and program, which has no default. Optional: catalog_y" +
+  "ear (defaults to the program's latest), completed_courses, fits_around" +
+  "_crns, days, no_meeting_before, no_meeting_after, exclude_days, open_s" +
+  "eats_only. Term is optional — defaults to the current registration ter" +
+  "m.";
 
 test("registered with the exact kebab-case name and the verbatim brief description", () => {
   assert.equal(findRequirementSections.tool.name, "find-requirement-sections");
