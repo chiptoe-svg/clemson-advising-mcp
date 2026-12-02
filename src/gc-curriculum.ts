@@ -163,7 +163,10 @@ export function getGcRequirementFacts(
  * gen-ed slots, which take the area's Banner tag (Chip: tags are valid
  * regardless of catalog year). Null when the catalog lacks the program/year.
  */
-export function catalogRulesAsDw(year: string, program: string): DwRule[] | null {
+export function catalogRulesAsDw(
+  year: string,
+  program: string,
+): DwRule[] | null {
   try {
     return withCatalog((db) => {
       const plan = getProgramPlanRow(db, year, program);
@@ -281,7 +284,12 @@ export function catalogRulesAsDw(year: string, program: string): DwRule[] | null
             out.push(
               area
                 ? areaRule(area, it.slot_type)
-                : rule(`catalog:slot:${it.slot_type}`, it.slot_type, [], it.credits),
+                : rule(
+                    `catalog:slot:${it.slot_type}`,
+                    it.slot_type,
+                    [],
+                    it.credits,
+                  ),
             );
           }
         }

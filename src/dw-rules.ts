@@ -122,10 +122,11 @@ function option(c: Obj): DwOption {
     numberEnd: text(c.numberEnd) || null,
     attributes: values("ATTRIBUTE"),
     resident: values("DWRESIDENT").includes("Y"),
-    minGrade:
-      withs.find((w) => text(w.code) === "DWGRADE" && text(w.operator) === ">=")
-        ? (values("DWGRADE")[0] ?? null)
-        : null,
+    minGrade: withs.find(
+      (w) => text(w.code) === "DWGRADE" && text(w.operator) === ">=",
+    )
+      ? (values("DWGRADE")[0] ?? null)
+      : null,
   };
 }
 

@@ -450,7 +450,10 @@ export function buildProgramGraph(
         ...(r.except.length
           ? [
               `except ${r.except
-                .map((e) => `${e.subject} ${e.number}${e.numberEnd ? `–${e.numberEnd}` : ""}`)
+                .map(
+                  (e) =>
+                    `${e.subject} ${e.number}${e.numberEnd ? `–${e.numberEnd}` : ""}`,
+                )
                 .join(", ")}`,
             ]
           : []),

@@ -27,7 +27,6 @@ import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
 
 const MAX_COURSES = 20;
 
-
 let genEdPages: Record<string, string> | null = null;
 /** The newest catalog year's General Education page. */
 function genEdPage(): string | null {
@@ -69,7 +68,12 @@ function programRules(
   given: string,
   askedYear: string | undefined,
 ):
-  | { program: string; year: string; rules: DwRule[]; from: "degree works" | "catalog" }
+  | {
+      program: string;
+      year: string;
+      rules: DwRule[];
+      from: "degree works" | "catalog";
+    }
   | { error: string } {
   const held = resolveHeldProgram(given);
   if (!("error" in held)) {
@@ -79,11 +83,10 @@ function programRules(
       .sort();
     const year = askedYear ?? years[years.length - 1];
     const rules = loadDwRules(held.program, year);
-    if (rules) return { program: held.program, year, rules, from: "degree works" };
+    if (rules)
+      return { program: held.program, year, rules, from: "degree works" };
   }
-  const inCatalog = catalogYearsFor(
-    "error" in held ? given : held.program,
-  );
+  const inCatalog = catalogYearsFor("error" in held ? given : held.program);
   const hit = askedYear
     ? inCatalog.find((c) => c.year === askedYear)
     : inCatalog[inCatalog.length - 1];
@@ -373,11 +376,7 @@ export function checkCourses(
       const opt = v.option === undefined ? undefined : r.options[v.option];
       // Only when the course's tags are known: with none at all the maybe
       // is a real unknown and stays in counts_for.
-      if (
-        v.verdict === "maybe" &&
-        opt?.attributes.length &&
-        f.tags !== null
-      ) {
+      if (v.verdict === "maybe" && opt?.attributes.length && f.tags !== null) {
         ifSubstituted.push(r.label);
         return [];
       }
@@ -393,9 +392,7 @@ export function checkCourses(
           id: r.id,
           label: r.label,
           verdict: v.verdict,
-          reason: grade
-            ? `${v.reason} (minimum grade ${grade})`
-            : v.reason,
+          reason: grade ? `${v.reason} (minimum grade ${grade})` : v.reason,
           need: r.need,
           unit: r.unit,
           shared: r.shared,

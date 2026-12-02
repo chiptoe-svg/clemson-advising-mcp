@@ -557,7 +557,9 @@ export function makeFindRequirementSections(
               // A class-count rule has no credit total: null, never 0
               // (review minor; need + unit carry it).
               total_credits:
-                found.info.unit === "credits" ? (found.info.need ?? null) : null,
+                found.info.unit === "credits"
+                  ? (found.info.need ?? null)
+                  : null,
               explicit_courses: found.courses,
               raw_text: "",
             };

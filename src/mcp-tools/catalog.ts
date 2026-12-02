@@ -19,10 +19,7 @@ import {
   listProgramOptions,
   normalizeCourseCode,
 } from "../catalog-read.js";
-import {
-  coursesTagged,
-  scheduleCourseFacts,
-} from "../clemson-schedule-db.js";
+import { coursesTagged, scheduleCourseFacts } from "../clemson-schedule-db.js";
 import { describeDwOption } from "../dw-rules.js";
 import { GEN_ED_AREAS } from "../gen-ed-areas.js";
 import { checkCourses } from "./check-course-requirements.js";
@@ -214,18 +211,27 @@ export const requirementRules: McpToolDefinition = {
 function taggedNow(cats: unknown): {
   tagged_now?: {
     term: string;
-    areas: Record<string, { name: string; tagged: number; not_on_list: string[] }>;
+    areas: Record<
+      string,
+      { name: string; tagged: number; not_on_list: string[] }
+    >;
   };
 } {
   const list = Array.isArray(cats)
-    ? (cats as { name?: unknown; allowed_courses?: unknown; subcategories?: unknown }[])
+    ? (cats as {
+        name?: unknown;
+        allowed_courses?: unknown;
+        subcategories?: unknown;
+      }[])
     : [];
   const courses = (v: unknown) =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   const top = (name: string) =>
     courses(list.find((c) => c.name === name)?.allowed_courses);
   const sub = (re: RegExp) => {
-    const subs = list.find((c) => c.name === "Arts and Humanities")?.subcategories;
+    const subs = list.find(
+      (c) => c.name === "Arts and Humanities",
+    )?.subcategories;
     return courses(
       Array.isArray(subs)
         ? (subs as { name?: unknown; allowed_courses?: unknown }[]).find(
@@ -243,7 +249,10 @@ function taggedNow(cats: unknown): {
   };
   const now = coursesTagged(Object.keys(GEN_ED_AREAS));
   if (!now) return {};
-  const areas: Record<string, { name: string; tagged: number; not_on_list: string[] }> = {};
+  const areas: Record<
+    string,
+    { name: string; tagged: number; not_on_list: string[] }
+  > = {};
   for (const [area, name] of Object.entries(GEN_ED_AREAS)) {
     const on = new Set(yearList[area]);
     const tagged = now.courses[area] ?? [];
@@ -260,7 +269,14 @@ function taggedNow(cats: unknown): {
 function programGenEdRules(
   program: string | null | undefined,
   year: string,
-): { program_rules?: { label: string; need: number | null; unit: string | null; accepts: string[] }[] } {
+): {
+  program_rules?: {
+    label: string;
+    need: number | null;
+    unit: string | null;
+    accepts: string[];
+  }[];
+} {
   if (!program) return {};
   const rules = loadDwRules(program, year);
   if (!rules) return {};
