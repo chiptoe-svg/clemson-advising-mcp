@@ -234,3 +234,23 @@ test("an empty section is left out, not served empty", () => {
   const p = parseCourseProfile(PROFILE.replace("A calculator.", ""));
   assert.equal("expectations" in p.parts, false);
 });
+
+test("template leftovers are stripped from what is served, not from the schedule", () => {
+  const { src, dest } = dirs();
+  const messy = PROFILE.replace(
+    "Exams mostly.",
+    "Exams mostly [insert weights here]. TODO: confirm {{section}} totals.\nLorem ipsum dolor sit amet.",
+  ).replace("Mon 8/24 Chapter 1", "Mon 8/24 Chapter 1; TODO list due");
+  put(src, "ZZZ-3010-representative-syllabus.md", messy);
+  ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(["ZZZ 3010"]),
+  });
+  const p = courseProfile("ZZZ 3010", ["grading", "schedule"], dest)!;
+  assert.match(p.grading!, /Exams mostly\. confirm totals\./);
+  assert.doesNotMatch(p.grading!, /insert|\{\{|TODO|Lorem/i);
+  assert.match(p.schedule!, /TODO list due/);
+  // The filed file is kept as written.
+  assert.equal(fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"), messy);
+});

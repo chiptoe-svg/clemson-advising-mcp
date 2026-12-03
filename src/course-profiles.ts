@@ -172,6 +172,21 @@ export function ingestCourseProfiles(opts: {
   return out;
 }
 
+/** Template leftovers stripped from what is served (Chip, 2026-12-02: "a
+ *  representative syllabus of the class without garbage in it"). Exact
+ *  patterns only, so the course content itself is never reworded. */
+function stripLeftovers(text: string): string {
+  return text
+    .split("\n")
+    .filter((l) => !/lorem ipsum/i.test(l))
+    .join("\n")
+    .replace(/\s*\[insert[^\]]*\]/gi, "")
+    .replace(/\{\{[^}]*\}\}/g, "")
+    .replace(/\bTODO\b:?\s*/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([.,;:])/g, "$1");
+}
+
 export type ServedProfile = {
   summary: string | null;
   /** Parts this profile has that were not asked for. */
@@ -195,11 +210,15 @@ export function courseProfile(
   }
   const { parts } = parseCourseProfile(md);
   const all = include.includes("all");
-  const out: ServedProfile = { summary: parts.summary ?? null };
+  const out: ServedProfile = {
+    summary: parts.summary ? stripLeftovers(parts.summary) : null,
+  };
   const more: ProfilePart[] = [];
   for (const p of PROFILE_PARTS) {
     if (!parts[p]) continue;
-    if (all || include.includes(p)) out[p] = parts[p];
+    // The printed schedule is served as printed.
+    if (all || include.includes(p))
+      out[p] = p === "schedule" ? parts[p] : stripLeftovers(parts[p]!);
     else more.push(p);
   }
   if (more.length) out.more = more;
