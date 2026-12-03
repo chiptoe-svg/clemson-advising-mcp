@@ -194,70 +194,6 @@ test("a condition with no Banner course: the catalog's words, kept as they are",
   assert.equal(r.differs, undefined);
 });
 
-test("catalogConditions: crisp standing and consent are structured; any other condition is kept whole, in the catalog's words", () => {
-  const show = (t: string) =>
-    catalogConditions(t).map((e) => JSON.stringify(e));
-  assert.deepEqual(show("Sophomore standing and consent of instructor"), [
-    '{"t":"cond","kind":"standing","value":"sophomore"}',
-    '{"t":"cond","kind":"consent","value":"instructor"}',
-  ]);
-  assert.deepEqual(
-    show("ACCT 2010 and Junior standing and consent of instructor"),
-    [
-      '{"t":"cond","kind":"standing","value":"junior"}',
-      '{"t":"cond","kind":"consent","value":"instructor"}',
-    ],
-  );
-  // Not crisp: the whole sentence stays, so nothing is dropped or reworded.
-  assert.deepEqual(show("ANTH 2010 and Anthropology major"), [
-    '{"t":"unknown","text":"ANTH 2010 and Anthropology major"}',
-  ]);
-  assert.deepEqual(show("PSYC 3100 and Junior or Senior standing"), [
-    '{"t":"unknown","text":"PSYC 3100 and Junior or Senior standing"}',
-  ]);
-  // A decimal is not a sentence end (ED 3010 read "a 2 and 0" before).
-  assert.deepEqual(
-    show("Sophomore standing and a 2.0 minimum grade-point average"),
-    [
-      '{"t":"unknown","text":"Sophomore standing and a 2.0 minimum grade-point average"}',
-    ],
-  );
-  // A list of majors after ";" is one sentence (FNR 4900).
-  assert.deepEqual(
-    show(
-      "Senior standing in one of the following majors: Environmental and Natural Resources; or Forestry; or Wildlife and Fisheries Biology",
-    ),
-    [
-      '{"t":"unknown","text":"Senior standing in one of the following majors: Environmental and Natural Resources; or Forestry; or Wildlife and Fisheries Biology"}',
-    ],
-  );
-  // Alternatives by major stay one alternative, not stacked requirements.
-  assert.equal(
-    show(
-      "Electrical Engineering major and ECE 2220, each with a grade of C or higher; or Computer Engineering major and ECE 2230. Preq or concurrent enrollment: ECE 4090",
-    ).length,
-    1,
-  );
-  // An exception is kept as written beside the condition, so a reader sees
-  // it (ECE 4300).
-  assert.deepEqual(
-    show(
-      "ECE 3170 and ECE 3300; and consent of instructor. Consent is not required for honors students",
-    ),
-    [
-      '{"t":"cond","kind":"consent","value":"instructor"}',
-      '{"t":"unknown","text":"Consent is not required for honors students"}',
-    ],
-  );
-  // Course wording is left to Banner.
-  assert.deepEqual(show("One 3000-level German course"), []);
-  assert.deepEqual(
-    show("At least six credits of 3000- or 4000-level SPAN coursework"),
-    [],
-  );
-  assert.deepEqual(show("CH 1020. Preq or concurrent enrollment: CH 2010"), []);
-});
-
 test("Banner lists none while the catalog names courses: no prerequisite, with a note", () => {
   const { db, bannerDb } = fixture({
     courses: [
@@ -733,19 +669,6 @@ test("built once per catalog and capture; rebuilt when either file changes", () 
   );
 });
 
-test("conditions kept in the catalog's words are one passage, so alternatives stay alternatives (ART 2070)", () => {
-  const show = (t: string) =>
-    catalogConditions(t).map((e) => JSON.stringify(e));
-  assert.deepEqual(
-    show(
-      "ART 1510 (Visual Arts majors); ART 1030 (non- Art Majors); ARCH 1520 (Architecture majors)",
-    ),
-    [
-      '{"t":"unknown","text":"ART 1510 (Visual Arts majors); ART 1030 (non- Art Majors); ARCH 1520 (Architecture majors)"}',
-    ],
-  );
-});
-
 test("describePrereq sets the catalog's own words apart from the rule", () => {
   assert.equal(
     describePrereq(
@@ -783,4 +706,116 @@ test("an option Banner lists twice is listed once (CE 3510)", () => {
     prereqRules(db, { bannerDb }).get("CE 3510")!.expr,
     "MATH 3020 | IE 3610",
   );
+});
+
+test("catalogConditions: Banner owns the courses, so any piece naming one is left out; plain standing and consent are structured; other conditions are kept in the catalog's words", () => {
+  const show = (t: string) =>
+    catalogConditions(t).map((e) => JSON.stringify(e));
+  const standing = (v: string) =>
+    `{"t":"cond","kind":"standing","value":"${v}"}`;
+  const consent = (v: string) => `{"t":"cond","kind":"consent","value":"${v}"}`;
+  const words = (w: string) => `{"t":"unknown","text":"${w}"}`;
+  assert.deepEqual(show("Sophomore standing and consent of instructor"), [
+    standing("sophomore"),
+    consent("instructor"),
+  ]);
+  assert.deepEqual(
+    show("ACCT 2010 and Junior standing and consent of instructor"),
+    [standing("junior"), consent("instructor")],
+  );
+  assert.deepEqual(show("ANTH 2010 and Anthropology major"), [
+    words("Anthropology major"),
+  ]);
+  assert.deepEqual(show("PSYC 3100 and Junior or Senior standing"), [
+    words("Junior or Senior standing"),
+  ]);
+  // Standing stays structured beside other wording (NUTR 4180, ED 3010).
+  assert.deepEqual(
+    show("Food Science and Human Nutrition major and junior standing"),
+    [standing("junior"), words("Food Science and Human Nutrition major")],
+  );
+  assert.deepEqual(
+    show("Sophomore standing and a 2.0 minimum grade-point average"),
+    [standing("sophomore"), words("a 2.0 minimum grade-point average")],
+  );
+  assert.deepEqual(
+    show(
+      "Senior standing; and one of COMM 1500 or ENGL 3140; and one of BIOL 3350 or BIOL 4610",
+    ),
+    [standing("senior")],
+  );
+  // Lists stay whole (FNR 4900, NURS 3600).
+  assert.deepEqual(
+    show(
+      "Senior standing in one of the following majors: Environmental and Natural Resources; or Forestry; or Wildlife and Fisheries Biology",
+    ),
+    [
+      words(
+        "Senior standing in one of the following majors: Environmental and Natural Resources; or Forestry; or Wildlife and Fisheries Biology",
+      ),
+    ],
+  );
+  assert.deepEqual(
+    show(
+      "Nursing, Public Health Sciences, Nutrition, or Prephysician Assistant major",
+    ),
+    [
+      words(
+        "Nursing, Public Health Sciences, Nutrition, or Prephysician Assistant major",
+      ),
+    ],
+  );
+  // Course lists, even labelled by major, are Banner's (ART 2070, WS 4980).
+  assert.deepEqual(
+    show(
+      "ART 1510 and ART 1530 and ART 3060 (Visual Arts majors); ART 1030 (non- Art Majors); ARCH 1520 (Architecture majors)",
+    ),
+    [],
+  );
+  assert.deepEqual(
+    show("WS 4970 or any 4000-level WS course with an honors contract"),
+    [],
+  );
+  // A condition offered as an alternative to a course is not required (HIST 4800).
+  assert.deepEqual(show("HIST 2140 or sophomore standing"), []);
+  // Either-or majors stay either-or (ECE 4950).
+  assert.deepEqual(
+    show(
+      "Electrical Engineering major and ECE 2220 and ECE 3800, each with a grade of C or higher; or Computer Engineering major and ECE 2230. Preq or concurrent enrollment: ECE 4090",
+    ),
+    [words("Electrical Engineering major; or Computer Engineering major")],
+  );
+  // Several pieces with the same course list between them (EDSC 4240).
+  assert.deepEqual(
+    show(
+      "Second semester Junior standing, admission to the professional level, ED 1050 and ED 3010; at least 18 hours of English coursework and a minimum grade-point average of 2.75",
+    ),
+    [
+      words(
+        "Second semester Junior standing; admission to the professional level; a minimum grade-point average of 2.75",
+      ),
+    ],
+  );
+  // Exceptions and advice are not requirements (ECE 4300, MICR 4150, BCHM 4920).
+  assert.deepEqual(
+    show(
+      "ECE 3170 and ECE 3300; and consent of instructor. Consent is not required for honors students",
+    ),
+    [consent("instructor")],
+  );
+  assert.deepEqual(
+    show(
+      "MICR 4120. Non-Microbiology majors are eligible to enroll without credit for MICR 4120 but must request a registration override from the instructor",
+    ),
+    [],
+  );
+  assert.deepEqual(
+    show(
+      "Students are expected to have completed or be concurrently enrolled in BCHM 4910",
+    ),
+    [],
+  );
+  // Course wording is Banner's.
+  assert.deepEqual(show("One 3000-level German course"), []);
+  assert.deepEqual(show("CH 1020. Preq or concurrent enrollment: CH 2010"), []);
 });

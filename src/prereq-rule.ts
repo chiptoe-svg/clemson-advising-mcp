@@ -42,7 +42,7 @@ export interface PrereqRule {
   /** The rule in src/prereq-expr.ts notation; null = no prerequisite. */
   expr: string | null;
   /** Course codes the rule names. */
-  names: Set<string>;
+  names: ReadonlySet<string>;
   /** banner: Banner's term, with the catalog's same-term marks and
    *  conditions. reviewed: a hand-reviewed reading of the catalog. */
   source: "banner" | "reviewed";
@@ -58,10 +58,6 @@ export interface PrereqRule {
 const CODE = /\b[A-Z]{2,5} \d{4}[A-Z]?\b/;
 const LABEL =
   /^(?:preq(?:uisites?)?|coreq(?:uisites?)?)(?: or concurrent enrollment)?:\s*/i;
-// A new condition starts after "and" or a comma only where one of these does;
-// "Food Science and Human Nutrition major" stays whole.
-const SPLIT =
-  /,?\s+and\s+(?=[A-Z]{2,5} \d{4}|(?:second[- ]semester\s+)?(?:freshman|sophomore|junior|senior)\s+standing|consent|admission|membership|permission|approval|completion)|,\s+(?=(?:freshman|sophomore|junior|senior)\s+standing|consent|admission|membership)/i;
 const STANDING = /^(freshman|sophomore|junior|senior) standing$/i;
 const CONSENT = /^consent of (?:the )?(.+)$/i;
 const CONDITION =
@@ -76,53 +72,61 @@ function sentences(text: string, keepLabel = false): string[] {
     .filter(Boolean);
 }
 
-/** Standing, consent, major and other conditions in the catalog's wording.
- *  A sentence that is only courses and plain standing / consent phrases
- *  ("ACCT 2010 and Junior standing and consent of instructor") gives those
- *  as structured conditions. Any other sentence with a condition in it is
- *  kept whole, in the catalog's words — nothing dropped or reworded; it reads
- *  as "cannot check" until confirmed (review, 2026-12-03). Sentences about
- *  courses only are left out: Banner names the courses. */
+// Where a new piece of a sentence starts: a standing, consent or other
+// condition phrase. "Food Science and Human Nutrition major" has none, so it
+// stays whole.
+const STARTER =
+  /^(?:(?:second[- ]semester\s+)?(?:freshman|sophomore|junior|senior)\b|consent\b|admission\b|membership\b|permission\b|approval\b|completion\b|at least\b|(?:a\s+)?(?:[\d.]+\s+)?minimum\b)/i;
+// Wording attached to a course ("each with a grade of C or higher").
+const WITH_COURSE = /^(?:each\s+)?with\b/i;
+// Sentences that relax or advise rather than require: "Consent is not
+// required for honors students" (ECE 4300), "Non-Microbiology majors are
+// eligible to enroll…" (MICR 4150), "Students are expected to…" (BCHM 4920).
+const NOT_A_REQUIREMENT =
+  /\b(?:not required|waived?|exempt|(?:is|are) eligible|expected to|recommended|encouraged)\b/i;
+
+/** Standing, consent, major and other conditions in the catalog's wording,
+ *  which Banner's prerequisite table does not carry. Banner owns the courses,
+ *  so a piece of a sentence that names a course is left out — with any
+ *  condition offered as its alternative ("HIST 2140 or sophomore standing")
+ *  and any major label on it ("ART 3060 (Visual Arts majors)"). Plain
+ *  standing and consent phrases are structured; any other condition is kept
+ *  in the catalog's words, all of them as one passage (review, 2026-12-03). */
 export function catalogConditions(text: string): Expr[] {
   const out: Expr[] = [];
+  const words: string[] = [];
   const seen = new Set<string>();
   const add = (e: Expr) => {
     const k = JSON.stringify(e);
     if (!seen.has(k)) (seen.add(k), out.push(e));
   };
-  const words: string[] = [];
   for (const s of sentences(text)) {
-    if (!CONDITION.test(s)) continue;
-    const parts = s
-      .split(SPLIT)
-      .map((p) =>
-        p
-          .trim()
-          .replace(/^and\s+/i, "")
-          .replace(/[;,]$/, "")
-          .trim(),
-      )
-      .filter(Boolean);
-    const crisp = parts.map((p) =>
-      CODE.test(p) && !CONDITION.test(p)
-        ? null
-        : STANDING.test(p) || (CONSENT.test(p) && !/["[\]]/.test(p))
-          ? p
-          : undefined,
-    );
-    if (crisp.every((p) => p !== undefined)) {
-      for (const p of crisp) {
-        if (!p) continue;
-        const st = STANDING.exec(p);
-        const c = CONSENT.exec(p);
-        if (st)
-          add({ t: "cond", kind: "standing", value: st[1].toLowerCase() });
-        else if (c) add({ t: "cond", kind: "consent", value: c[1].trim() });
-      }
-    } else words.push(s.replace(/["[\]]/g, ""));
+    if (!CONDITION.test(s) || NOT_A_REQUIREMENT.test(s)) continue;
+    // Pieces, split at "and", "," and ";", then rejoined wherever neither
+    // side names a course and the next does not start a new condition.
+    const bits = s.split(/(,?\s+and\s+|;\s*(?:and\s+)?|,\s+)/);
+    const pieces: { text: string; course: boolean }[] = [];
+    for (let i = 0; i < bits.length; i += 2) {
+      const bit = bits[i].trim();
+      if (!bit) continue;
+      const course = CODE.test(bit) || WITH_COURSE.test(bit);
+      const last = pieces[pieces.length - 1];
+      if (last && !last.course && !course && !STARTER.test(bit))
+        last.text += bits[i - 1] + bit;
+      else pieces.push({ text: bit, course });
+    }
+    for (const p of pieces) {
+      if (p.course || !CONDITION.test(p.text)) continue;
+      const st = STANDING.exec(p.text);
+      const c = CONSENT.exec(p.text);
+      if (st) add({ t: "cond", kind: "standing", value: st[1].toLowerCase() });
+      else if (c && !/["[\]]/.test(c[1]))
+        add({ t: "cond", kind: "consent", value: c[1].trim() });
+      else words.push(p.text.replace(/["[\]]/g, ""));
+    }
   }
-  // One passage: the catalog's alternatives ("ART 1510 (Visual Arts majors);
-  // ART 1030 (non-Art majors)") stay alternatives, not stacked requirements.
+  // One passage: alternatives ("…major; or Computer Engineering major") stay
+  // alternatives, not stacked requirements.
   if (words.length) add({ t: "unknown", text: words.join("; ") });
   return out;
 }
@@ -387,7 +391,8 @@ function catalogYear(db: Database.Database): string {
 // and a build is ~30 ms. Keyed on the files' change times, so a sync or a new
 // capture is picked up on the next call. An in-memory catalog (tests) is
 // never reused.
-let built: { key: string; rules: Map<string, PrereqRule> } | null = null;
+let built: { key: string; rules: ReadonlyMap<string, PrereqRule> } | null =
+  null;
 const stamp = (f: string) => {
   try {
     return `${f}@${fs.statSync(f).mtimeMs}`;
@@ -402,7 +407,7 @@ const stamp = (f: string) => {
 export function prereqRules(
   db: Database.Database,
   opts: { bannerDb?: string } = {},
-): Map<string, PrereqRule> {
+): ReadonlyMap<string, PrereqRule> {
   const file = opts.bannerDb ?? bannerPrereqDb();
   const key =
     db.name && db.name !== ":memory:"
@@ -533,7 +538,7 @@ export type RuleFieldSet = {
 /** Fields to spread into a course answer AFTER its catalog fields. `expr`
  *  adds prereq_expr for structured readers (get-course-facts). */
 export function ruleFields(
-  rules: Map<string, PrereqRule>,
+  rules: ReadonlyMap<string, PrereqRule>,
   code: string,
   opts: { expr?: boolean } = {},
 ): RuleFieldSet {
