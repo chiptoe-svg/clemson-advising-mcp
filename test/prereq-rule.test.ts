@@ -709,8 +709,8 @@ test("an option Banner lists twice is listed once (CE 3510)", () => {
 });
 
 test("catalogConditions: Banner owns the courses, so any piece naming one is left out; plain standing and consent are structured; other conditions are kept in the catalog's words", () => {
-  const show = (t: string) =>
-    catalogConditions(t).map((e) => JSON.stringify(e));
+  const show = (t: string, bannerList = false) =>
+    catalogConditions(t, bannerList).map((e) => JSON.stringify(e));
   const standing = (v: string) =>
     `{"t":"cond","kind":"standing","value":"${v}"}`;
   const consent = (v: string) => `{"t":"cond","kind":"consent","value":"${v}"}`;
@@ -792,7 +792,7 @@ test("catalogConditions: Banner owns the courses, so any piece naming one is lef
     ),
     [
       words(
-        "Second semester Junior standing; admission to the professional level; a minimum grade-point average of 2.75",
+        "Second semester Junior standing; admission to the professional level; at least 18 hours of English coursework; a minimum grade-point average of 2.75",
       ),
     ],
   );
@@ -816,44 +816,15 @@ test("catalogConditions: Banner owns the courses, so any piece naming one is lef
     [],
   );
   // Course wording is Banner's.
-  assert.deepEqual(show("One 3000-level German course"), []);
+  assert.deepEqual(show("One 3000-level German course"), [
+    words("One 3000-level German course"),
+  ]);
   assert.deepEqual(show("CH 1020. Preq or concurrent enrollment: CH 2010"), []);
   // Conditions on the student without the old keywords are kept (review of
-  // dcd9379: HLTH 4190's GPA, BIOL 1910's status); wording about how much
-  // coursework is about courses, and Banner owns the courses (GC 4510, EDSC
-  // 4240, ART 4710, EDEC 4300, SPAN 4010).
-  assert.deepEqual(
-    show(
-      "Junior standing and completion of three graphic communications courses",
-    ),
-    [standing("junior")],
-  );
+  // dcd9379: HLTH 4190's GPA, BIOL 1910's status).
   assert.deepEqual(
     show("Junior standing in Health Science and a minimum GPA of 2.0"),
     [words("Junior standing in Health Science; a minimum GPA of 2.0")],
-  );
-  assert.deepEqual(
-    show(
-      "ED 1050; at least 18 hours of English coursework and a minimum grade-point average of 2.75",
-    ),
-    [words("a minimum grade-point average of 2.75")],
-  );
-  assert.deepEqual(
-    show(
-      "Senior standing and completion of 3000/4000 sequence in the chosen studio area, minimum grade-point average of 3.0 in focus studio area, participation in senior studio interview",
-    ),
-    [
-      standing("senior"),
-      words(
-        "minimum grade-point average of 3.0 in focus studio area, participation in senior studio interview",
-      ),
-    ],
-  );
-  assert.deepEqual(
-    show(
-      "General Education mathematics requirement; and admission to the professional level; and MATH 1150",
-    ),
-    [words("admission to the professional level")],
   );
   assert.deepEqual(
     show(
@@ -864,8 +835,98 @@ test("catalogConditions: Banner owns the courses, so any piece naming one is lef
       words("Entering high school junior or senior status"),
     ],
   );
+  // How much coursework, which no course code states, is kept in the
+  // catalog's words (Chip, 2026-12-03: GC 4510 must not read as junior
+  // standing alone).
+  assert.deepEqual(
+    show(
+      "Junior standing and completion of three graphic communications courses",
+    ),
+    [
+      standing("junior"),
+      words("completion of three graphic communications courses"),
+    ],
+  );
+  assert.deepEqual(
+    show(
+      "ED 1050; at least 18 hours of English coursework and a minimum grade-point average of 2.75",
+    ),
+    [
+      words(
+        "at least 18 hours of English coursework; a minimum grade-point average of 2.75",
+      ),
+    ],
+  );
+  assert.deepEqual(
+    show(
+      "Senior standing and completion of 3000/4000 sequence in the chosen studio area, minimum grade-point average of 3.0 in focus studio area, participation in senior studio interview",
+    ),
+    [
+      standing("senior"),
+      words(
+        "completion of 3000/4000 sequence in the chosen studio area; minimum grade-point average of 3.0 in focus studio area, participation in senior studio interview",
+      ),
+    ],
+  );
+  assert.deepEqual(
+    show(
+      "General Education mathematics requirement; and admission to the professional level; and MATH 1150",
+    ),
+    [
+      words(
+        "General Education mathematics requirement; admission to the professional level",
+      ),
+    ],
+  );
+  assert.deepEqual(
+    show(
+      "Marketing major and MKT 3010 and six credits of 4000-level marketing courses",
+    ),
+    [words("Marketing major; six credits of 4000-level marketing courses")],
+  );
+  assert.deepEqual(show("Nine credits of physics at the 3000 or 4000 level"), [
+    words("Nine credits of physics at the 3000 or 4000 level"),
+  ]);
   assert.deepEqual(
     show("At least six credits of 3000- or 4000-level SPAN coursework"),
+    [words("At least six credits of 3000- or 4000-level SPAN coursework")],
+  );
+  // ...unless Banner's rule already lists that subject's courses for it
+  // (SPAN 3040: one of SPAN 3010, SPAN 3020, ... is the three credits;
+  // GER 4050).
+  assert.deepEqual(
+    show("At least three credits of 3000-level SPAN coursework", true),
     [],
   );
+  assert.deepEqual(show("One 3000-level German course", true), []);
+  // ...but not what a list cannot hold (LAIB 4000, BIOL 2100).
+  assert.deepEqual(
+    show(
+      "CHIN 3160 or SPAN 3160; and the completion of 12 credits in a Language and International Business technical option",
+      true,
+    ),
+    [
+      words(
+        "the completion of 12 credits in a Language and International Business technical option",
+      ),
+    ],
+  );
+  // Notes and repeat limits are not coursework.
+  assert.deepEqual(
+    show("CE 3420. This 4000-level course has a 6000-level counterpart"),
+    [],
+  );
+  assert.deepEqual(
+    show(
+      "Consent of faculty member/mentor. May be repeated for a maximum of eight credits",
+    ),
+    [consent("faculty member/mentor")],
+  );
+  // A major is kept beside courses in its own subject (PRTM 3230).
+  assert.deepEqual(
+    show("PRTM 2600 and PRTM-Recreational Therapy major", true),
+    [words("PRTM-Recreational Therapy major")],
+  );
+  // Coursework naming its courses is Banner's, as before.
+  assert.deepEqual(show("Six credits of BIOL 4910"), []);
 });
