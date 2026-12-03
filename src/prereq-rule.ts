@@ -60,8 +60,13 @@ const LABEL =
   /^(?:preq(?:uisites?)?|coreq(?:uisites?)?)(?: or concurrent enrollment)?:\s*/i;
 const STANDING = /^(freshman|sophomore|junior|senior) standing$/i;
 const CONSENT = /^consent of (?:the )?(.+)$/i;
+// Conditions on the STUDENT. Wording about how much coursework ("18 hours of
+// English coursework", "completion of three graphic communications
+// courses", a General Education requirement) is about courses, and Banner
+// owns the courses: like a course code, it is left to Banner's rule
+// (review of dcd9379; Chip 2026-12-03, Banner is the rule).
 const CONDITION =
-  /\b(?:standing|consent|majors?|minors?|admission|admitted|membership|honors|permission|approval|grade-point|semester credits|credit hours|learning community|declared)\b/i;
+  /\b(?:standing|consent|majors?|minors?|admission|admitted|membership|honors|permission|approval|grade-point|GPA|semester credits|credit hours|status|learning community|declared)\b/i;
 
 /** The catalog's sentences: split at a period or semicolon that ends one
  *  ("2.75" and "; or Forestry" do not). */

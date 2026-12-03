@@ -818,4 +818,54 @@ test("catalogConditions: Banner owns the courses, so any piece naming one is lef
   // Course wording is Banner's.
   assert.deepEqual(show("One 3000-level German course"), []);
   assert.deepEqual(show("CH 1020. Preq or concurrent enrollment: CH 2010"), []);
+  // Conditions on the student without the old keywords are kept (review of
+  // dcd9379: HLTH 4190's GPA, BIOL 1910's status); wording about how much
+  // coursework is about courses, and Banner owns the courses (GC 4510, EDSC
+  // 4240, ART 4710, EDEC 4300, SPAN 4010).
+  assert.deepEqual(
+    show(
+      "Junior standing and completion of three graphic communications courses",
+    ),
+    [standing("junior")],
+  );
+  assert.deepEqual(
+    show("Junior standing in Health Science and a minimum GPA of 2.0"),
+    [words("Junior standing in Health Science; a minimum GPA of 2.0")],
+  );
+  assert.deepEqual(
+    show(
+      "ED 1050; at least 18 hours of English coursework and a minimum grade-point average of 2.75",
+    ),
+    [words("a minimum grade-point average of 2.75")],
+  );
+  assert.deepEqual(
+    show(
+      "Senior standing and completion of 3000/4000 sequence in the chosen studio area, minimum grade-point average of 3.0 in focus studio area, participation in senior studio interview",
+    ),
+    [
+      standing("senior"),
+      words(
+        "minimum grade-point average of 3.0 in focus studio area, participation in senior studio interview",
+      ),
+    ],
+  );
+  assert.deepEqual(
+    show(
+      "General Education mathematics requirement; and admission to the professional level; and MATH 1150",
+    ),
+    [words("admission to the professional level")],
+  );
+  assert.deepEqual(
+    show(
+      "Entering high school junior or senior status and consent of faculty research supervisor",
+    ),
+    [
+      consent("faculty research supervisor"),
+      words("Entering high school junior or senior status"),
+    ],
+  );
+  assert.deepEqual(
+    show("At least six credits of 3000- or 4000-level SPAN coursework"),
+    [],
+  );
 });
