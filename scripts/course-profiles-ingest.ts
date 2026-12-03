@@ -1,8 +1,7 @@
 // File Chip's course profiles (2026-12-02) into state/course-profiles/, where
 // get-course-details reads them per request. Only files named by course code
 // ("MKT-3010-representative-syllabus.md") are taken; a file written in the
-// last minute waits for the next run; one failing the quality check is set
-// aside in held/ with its reasons; a replaced profile is archived first.
+// last minute waits for the next run; a replaced profile is archived first.
 //
 //   npm run course-profiles:ingest -- <folder>
 //
@@ -17,7 +16,6 @@ import { CATALOG_DB } from "../src/config-mcp.js";
 import {
   COURSE_PROFILES_DIR,
   ingestCourseProfiles,
-  type CatalogEntry,
 } from "../src/course-profiles.js";
 
 const srcDir = process.argv[2] || process.env.COURSE_PROFILES_SOURCE;
@@ -32,25 +30,21 @@ if (!fs.existsSync(srcDir)) {
   process.exit(1);
 }
 const cat = new Database(CATALOG_DB, { readonly: true });
-const known = new Map<string, CatalogEntry>(
-  (
-    cat.prepare("SELECT code, title FROM course").all() as ({
-      code: string;
-    } & CatalogEntry)[]
-  ).map((r) => [r.code, { title: r.title }]),
+const known = new Set(
+  (cat.prepare("SELECT code FROM course").all() as { code: string }[]).map(
+    (r) => r.code,
+  ),
 );
 cat.close();
 
 const r = ingestCourseProfiles({ srcDir, destDir: COURSE_PROFILES_DIR, known });
 console.log(
   `filed ${r.filed.length}, unchanged ${r.unchanged.length}, ` +
-    `held ${r.held.length}, waiting ${r.waiting.length}, ` +
-    `rejected ${r.rejected.length}, ignored ${r.ignored.length}`,
+    `waiting ${r.waiting.length}, rejected ${r.rejected.length}, ` +
+    `ignored ${r.ignored.length}`,
 );
 if (r.filed.length) console.log(`filed: ${r.filed.join(", ")}`);
-for (const x of r.held) console.log(`held: ${x}`);
+if (r.waiting.length)
+  console.log(`still being written: ${r.waiting.join(", ")}`);
 for (const x of r.rejected) console.log(`rejected: ${x}`);
-console.log(
-  `into ${COURSE_PROFILES_DIR} (${new Date().toISOString()}); ` +
-    "every status: qc-report.json there",
-);
+console.log(`into ${COURSE_PROFILES_DIR} (${new Date().toISOString()})`);

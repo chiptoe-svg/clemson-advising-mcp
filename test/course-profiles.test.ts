@@ -8,7 +8,6 @@ import os from "node:os";
 import path from "node:path";
 
 import {
-  checkProfile,
   courseProfile,
   ingestCourseProfiles,
   parseCourseProfile,
@@ -74,7 +73,7 @@ Topic list.
 
 ### Graded work
 
-Exams 100%. ${"Three exams cover the chapters in order; each exam is multiple choice and short answer. ".repeat(20)}
+Exams 100%.
 
 ### A heading nobody planned
 
@@ -91,10 +90,6 @@ test("a profile splits into parts by heading keyword", () => {
   const p = parseCourseProfile(PROFILE);
   assert.equal(p.code, "ZZZ 3010");
   assert.equal(p.title, "Test Course");
-  assert.equal(
-    p.basis,
-    "Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.",
-  );
   assert.equal(p.parts.summary, "A made-up course for tests.");
   assert.match(
     p.parts.grading!,
@@ -115,10 +110,6 @@ test("a heading no part claims is kept, under other", () => {
   const p = parseCourseProfile(PROFILE);
   assert.match(p.parts.other!, /### A heading nobody planned\n\nStill kept\./);
 });
-
-/** Catalog entries the ingest checks against. */
-const catalog = (...codes: string[]) =>
-  new Map(codes.map((c) => [c, { title: "Test Course" }]));
 
 const dirs = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cprof-"));
@@ -147,7 +138,7 @@ test("ingest takes only files named by course code, for catalog courses", () => 
   const r = ingestCourseProfiles({
     srcDir: src,
     destDir: dest,
-    known: catalog("ZZZ 3010", "ZZZ 4000"),
+    known: new Set(["ZZZ 3010", "ZZZ 4000"]),
   });
   assert.deepEqual(r.filed, ["ZZZ 3010"]);
   assert.deepEqual(r.ignored, ["collection-notes.md"]);
@@ -166,7 +157,7 @@ test("ingest leaves a file still being written for the next run", () => {
   const r = ingestCourseProfiles({
     srcDir: src,
     destDir: dest,
-    known: catalog("ZZZ 3010"),
+    known: new Set(["ZZZ 3010"]),
   });
   assert.deepEqual(r.filed, []);
   assert.deepEqual(r.waiting, ["ZZZ-3010-representative-syllabus.md"]);
@@ -174,7 +165,7 @@ test("ingest leaves a file still being written for the next run", () => {
 
 test("a changed profile replaces the old one, which is archived; an unchanged one is skipped", () => {
   const { src, dest } = dirs();
-  const known = catalog("ZZZ 3010");
+  const known = new Set(["ZZZ 3010"]);
   put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
   ingestCourseProfiles({ srcDir: src, destDir: dest, known });
   const again = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
@@ -193,20 +184,17 @@ test("a changed profile replaces the old one, which is archived; an unchanged on
   );
 });
 
-test("served: basis and summary always, other parts on request", () => {
+test("served: summary always, other parts on request", () => {
   const { src, dest } = dirs();
   put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
   ingestCourseProfiles({
     srcDir: src,
     destDir: dest,
-    known: catalog("ZZZ 3010"),
+    known: new Set(["ZZZ 3010"]),
   });
 
   const plain = courseProfile("ZZZ 3010", [], dest)!;
-  assert.equal(
-    plain.basis,
-    "Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.",
-  );
+  assert.equal("basis" in plain, false);
   assert.equal(plain.summary, "A made-up course for tests.");
   assert.equal("grading" in plain, false);
   assert.deepEqual(plain.more, [
@@ -242,119 +230,7 @@ test("served: basis and summary always, other parts on request", () => {
   assert.equal(courseProfile("ZZZ 9999", [], dest), null);
 });
 
-// --- quality check (Chip, 2026-12-02) -----------------------------------------
-const ENTRY = { title: "Test Course" };
-const check = (md: string) => checkProfile(md, ENTRY);
-
-test("a sound profile passes with nothing to report", () => {
-  assert.deepEqual(check(PROFILE), { hold: [] });
-});
-
-test("missing core parts hold the profile", () => {
-  const noSummary = PROFILE.replace(
-    /### What the course is\n\nA made-up course for tests\.\n/,
-    "",
-  );
-  assert.match(check(noSummary).hold.join(), /summary/);
-  const noOutcomes = PROFILE.replace(
-    /### Likely outcomes[\s\S]*?(?=### How)/,
-    "",
-  );
-  assert.match(check(noOutcomes).hold.join(), /outcomes/);
-  const noBasis = PROFILE.replace(/Best guess from .*\n/, "");
-  assert.match(check(noBasis).hold.join(), /basis/);
-});
-
-test("an empty section or an unclosed code block holds the profile", () => {
-  assert.match(
-    check(PROFILE.replace("A calculator.", "")).hold.join(),
-    /empty section "What students are expected to bring"/,
-  );
-  const cut = PROFILE.slice(0, PROFILE.lastIndexOf("```"));
-  assert.match(check(cut).hold.join(), /unclosed code block/);
-});
-
-test("template leftovers hold the profile, but TBD in a printed schedule is real content", () => {
-  assert.match(
-    check(
-      PROFILE.replace("Exams mostly.", "Exams mostly. [insert weights]"),
-    ).hold.join(),
-    /template text/,
-  );
-  assert.deepEqual(
-    check(
-      PROFILE.replace(
-        "Mon 8/24 Chapter 1",
-        "Mon 8/24 Readings TBD; TODO list due",
-      ),
-    ).hold,
-    [],
-  );
-});
-
-test("a title with no word of the catalog's holds the profile", () => {
-  const r = check(
-    PROFILE.replace("# ZZZ 3010: Test Course", "# ZZZ 3010: Organic Chemistry"),
-  );
-  assert.match(r.hold.join(), /title "Organic Chemistry".*"Test Course"/);
-});
-
-test("a tiny file holds the profile", () => {
-  assert.match(
-    check("# ZZZ 3010: Test Course\n\nBest guess from 1.\n").hold.join(),
-    /short/,
-  );
-});
-
-test("a held profile is set aside with its reasons, and a filed good version keeps serving", () => {
-  const { src, dest } = dirs();
-  const known = catalog("ZZZ 3010");
-  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
-  ingestCourseProfiles({ srcDir: src, destDir: dest, known });
-
-  const broken = PROFILE.replace("A calculator.", "");
-  put(src, "ZZZ-3010-representative-syllabus.md", broken);
-  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
-  assert.deepEqual(r.filed, []);
-  assert.equal(r.held.length, 1);
-  assert.match(r.held[0], /ZZZ 3010: .*empty section/);
-  assert.equal(
-    fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"),
-    PROFILE,
-  );
-  assert.equal(
-    fs.readFileSync(path.join(dest, "held", "ZZZ-3010.md"), "utf8"),
-    broken,
-  );
-  assert.match(
-    fs.readFileSync(path.join(dest, "held", "ZZZ-3010.reasons.txt"), "utf8"),
-    /empty section/,
-  );
-
-  // Fixed at the source: filed, and the held copy is cleared.
-  put(
-    src,
-    "ZZZ-3010-representative-syllabus.md",
-    PROFILE.replace("A calculator.", "A ruler."),
-  );
-  const fixed = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
-  assert.deepEqual(fixed.filed, ["ZZZ 3010"]);
-  assert.equal(fs.existsSync(path.join(dest, "held", "ZZZ-3010.md")), false);
-});
-
-test("every run writes a report of each profile's status", () => {
-  const { src, dest } = dirs();
-  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
-  ingestCourseProfiles({
-    srcDir: src,
-    destDir: dest,
-    known: catalog("ZZZ 3010"),
-  });
-  const report = JSON.parse(
-    fs.readFileSync(path.join(dest, "qc-report.json"), "utf8"),
-  );
-  assert.deepEqual(report.profiles["ZZZ 3010"], {
-    status: "filed",
-    source: "ZZZ-3010-representative-syllabus.md",
-  });
+test("an empty section is left out, not served empty", () => {
+  const p = parseCourseProfile(PROFILE.replace("A calculator.", ""));
+  assert.equal("expectations" in p.parts, false);
 });

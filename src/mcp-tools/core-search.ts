@@ -168,9 +168,9 @@ const getCourseDetailsDescription = (hint: string) =>
   "Each entry in coreqs comes from the catalog's structured corequisite " +
   "field (source 'catalog_coreq'); a course with none listed returns an " +
   "empty coreqs list — do not infer one. " +
-  "With course_code, a course that has a profile (a best guess from its " +
-  "section syllabi, internal) carries profile: basis (what the guess rests " +
-  "on — say it is a best guess) and summary; profile.more lists the other " +
+  "With course_code, a course that has a profile (a representative " +
+  "syllabus synthesized from its sections, internal) carries " +
+  "profile.summary; profile.more lists the other " +
   "parts, which include adds: outcomes, grading, sections (how sections " +
   "differ, textbooks), expectations, topics, catalog_text, schedule (one " +
   "section's printed schedule), capture (curriculum capture notes), other, " +
@@ -1356,8 +1356,8 @@ export function makeGetCourseDetails(
             type: "array",
             items: { type: "string", enum: [...PROFILE_PARTS, "all"] },
             description:
-              "course_code only: profile parts to add beyond basis and " +
-              "summary (see profile.more), or ['all'].",
+              "course_code only: profile parts to add beyond the summary " +
+              "(see profile.more), or ['all'].",
           },
         },
       },

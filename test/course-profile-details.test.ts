@@ -1,4 +1,4 @@
-// get-course-details serves a course's profile (Chip, 2026-12-02): basis and
+// get-course-details serves a course's profile (Chip, 2026-12-02): its
 // summary always, other parts by `include`. Synthetic profile only.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -61,10 +61,10 @@ const body = (res: CallToolResult) => {
   return JSON.parse((res.content[0] as { text: string }).text);
 };
 
-test("a course with a profile carries its basis and summary by default", async () => {
+test("a course with a profile carries its summary by default", async () => {
   const b = body(await tool.handler({ course_code: "GC 4900" }));
   assert.equal(b.profile.summary, "A topics course.");
-  assert.match(b.profile.basis, /2 section syllabi/);
+  assert.equal("basis" in b.profile, false);
   assert.equal("grading" in b.profile, false);
   assert.deepEqual(b.profile.more, ["grading", "capture"]);
 });

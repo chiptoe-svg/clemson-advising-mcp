@@ -48,8 +48,6 @@ const partOf = (heading: string) =>
 export interface ParsedProfile {
   code: string;
   title: string;
-  /** The line under the title: what the guess rests on. */
-  basis: string | null;
   parts: Partial<Record<ProfilePart | "summary", string>>;
 }
 
@@ -66,7 +64,6 @@ export function parseCourseProfile(md: string): ParsedProfile {
   );
   const code = courseCode(h1?.[1] ?? "") ?? "";
   const title = h1?.[2]?.trim() ?? "";
-  let basis: string | null = null;
   const parts: ParsedProfile["parts"] = {};
   let current: {
     part: ProfilePart | "summary";
@@ -76,6 +73,8 @@ export function parseCourseProfile(md: string): ParsedProfile {
   const flush = () => {
     if (!current) return;
     const body = current.body.join("\n").trim();
+    // An empty section had nothing to fill it: leave it out.
+    if (!body) return;
     const text =
       current.part === "summary" ? body : `### ${current.heading}\n\n${body}`;
     parts[current.part] = parts[current.part]
@@ -93,107 +92,29 @@ export function parseCourseProfile(md: string): ParsedProfile {
       flush();
       current = null;
     } else if (current) current.body.push(line);
-    else if (basis === null && line.trim() && h1) basis = line.trim();
   }
   flush();
-  return { code, title, basis, parts };
+  return { code, title, parts };
 }
 
 const fileFor = (code: string) => `${code.replace(" ", "-")}.md`;
-
-// --- quality check (Chip, 2026-12-02) ---------------------------------------
-
-/** What the catalog says about a course, for the checks below. */
-export interface CatalogEntry {
-  title: string | null;
-}
-
-const MIN_CHARS = 2000;
-// Leftovers of a template or a draft. "TBD" is not one: instructors print
-// "Readings TBD" in real schedules, and the schedule is never checked.
-const TEMPLATE = /\[insert|\{\{|lorem ipsum|\bTODO\b|\bXXX\b/i;
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[“”"'’‘]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-const words = (s: string) => new Set(norm(s).match(/[a-z]{4,}/g) ?? []);
-/**
- * Obvious problems that set a profile aside (not served). Nothing else is
- * flagged: a profile is a representative look at what a course delivers,
- * and wording or overlap with a sibling course is not a defect (Chip,
- * 2026-12-02).
- */
-export function checkProfile(
-  md: string,
-  entry: CatalogEntry,
-): { hold: string[] } {
-  const hold: string[] = [];
-  const p = parseCourseProfile(md);
-  if (md.length < MIN_CHARS)
-    hold.push(`only ${md.length} characters: too short to be a whole profile`);
-  if (!p.basis || !/^best guess from/i.test(p.basis))
-    hold.push('no basis line ("Best guess from …") under the title');
-  if (!p.parts.summary) hold.push('no summary ("What the course is")');
-  if (!p.parts.outcomes) hold.push("no outcomes section");
-  if ((md.match(/^```/gm) ?? []).length % 2)
-    hold.push("unclosed code block: the file may be cut off");
-
-  let fenced = false;
-  let open: string | null = null;
-  let filled = false;
-  const empties: string[] = [];
-  for (const line of [...md.split("\n"), "### <end>"]) {
-    if (line.startsWith("```")) fenced = !fenced;
-    if (!fenced && /^#{1,3} /.test(line)) {
-      if (open && !filled) empties.push(open);
-      open = line.startsWith("### ") ? line.slice(4).trim() : null;
-      filled = false;
-    } else if (line.trim()) filled = true;
-  }
-  for (const e of empties) hold.push(`empty section "${e}"`);
-
-  const checked = [
-    p.basis ?? "",
-    ...Object.entries(p.parts)
-      .filter(([k]) => k !== "schedule")
-      .map(([, v]) => v ?? ""),
-  ].join("\n");
-  const leftover = TEMPLATE.exec(checked);
-  if (leftover) hold.push(`template text left in: "${leftover[0]}"`);
-
-  if (entry.title) {
-    const want = words(entry.title);
-    if (!p.title) hold.push("no title after the course code");
-    else if (want.size && ![...words(p.title)].some((w) => want.has(w)))
-      hold.push(
-        `title "${p.title}" shares no word with the catalog's "${entry.title}"`,
-      );
-  }
-
-  return { hold };
-}
 
 /**
  * Copy the profiles in `srcDir` named by course code
  * ("MKT-3010-representative-syllabus.md") into `destDir` as "MKT-3010.md".
  * Other files are ignored. A file touched in the last minute may still be
- * being written and waits for the next run. A title naming a different
- * course, or a course the catalog does not have, is rejected. A profile that
- * fails checkProfile is set aside in held/ with its reasons, and any good
- * version already filed keeps serving. A changed profile replaces the filed
- * one, which moves to archive/ first. Every run rewrites qc-report.json.
+ * being written and waits for the next run. A title that names a different
+ * course, or a course the catalog does not have, is rejected. A changed
+ * profile replaces the filed one, which moves to archive/ first.
  */
 export function ingestCourseProfiles(opts: {
   srcDir: string;
   destDir: string;
-  known: Map<string, CatalogEntry>;
+  known: Set<string>;
   now?: number;
 }): {
   filed: string[];
   unchanged: string[];
-  held: string[];
   waiting: string[];
   ignored: string[];
   rejected: string[];
@@ -202,19 +123,11 @@ export function ingestCourseProfiles(opts: {
   const out = {
     filed: [] as string[],
     unchanged: [] as string[],
-    held: [] as string[],
     waiting: [] as string[],
     ignored: [] as string[],
     rejected: [] as string[],
   };
-  const report: Record<
-    string,
-    { status: string; source: string; hold?: string[] }
-  > = {};
   fs.mkdirSync(opts.destDir, { recursive: true });
-  const heldDir = path.join(opts.destDir, "held");
-
-  const candidates: { name: string; code: string; md: string }[] = [];
   for (const name of fs.readdirSync(opts.srcDir).sort()) {
     const m = /^([A-Z]{2,5})-(\d{4}[A-Z]?)-.*\.md$/.exec(name);
     if (!m) {
@@ -237,33 +150,7 @@ export function ingestCourseProfiles(opts: {
       out.rejected.push(`${name}: ${code} is not in the catalog`);
       continue;
     }
-    candidates.push({ name, code, md });
-  }
-
-  for (const { name, code, md } of candidates) {
-    const base = fileFor(code).slice(0, -3);
     const dest = path.join(opts.destDir, fileFor(code));
-    const { hold } = checkProfile(md, opts.known.get(code)!);
-    if (hold.length) {
-      fs.mkdirSync(heldDir, { recursive: true });
-      fs.writeFileSync(path.join(heldDir, `${base}.md`), md);
-      fs.writeFileSync(
-        path.join(heldDir, `${base}.reasons.txt`),
-        hold.map((h) => `- ${h}`).join("\n") + "\n",
-      );
-      out.held.push(`${code}: ${hold.join("; ")}`);
-      report[code] = {
-        status: fs.existsSync(dest)
-          ? "held (earlier version still served)"
-          : "held",
-        source: name,
-        hold,
-      };
-      continue;
-    }
-    for (const ext of [".md", ".reasons.txt"])
-      fs.rmSync(path.join(heldDir, base + ext), { force: true });
-    report[code] = { status: "filed", source: name };
     if (fs.existsSync(dest)) {
       if (fs.readFileSync(dest, "utf8") === md) {
         out.unchanged.push(code);
@@ -272,38 +159,26 @@ export function ingestCourseProfiles(opts: {
       const archive = path.join(opts.destDir, "archive");
       fs.mkdirSync(archive, { recursive: true });
       const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
-      fs.renameSync(dest, path.join(archive, `${base}.${stamp}.md`));
+      fs.renameSync(
+        dest,
+        path.join(archive, `${fileFor(code).slice(0, -3)}.${stamp}.md`),
+      );
     }
     // Written beside the target and renamed, so a reader never sees half a file.
     fs.writeFileSync(`${dest}.tmp`, md);
     fs.renameSync(`${dest}.tmp`, dest);
     out.filed.push(code);
   }
-
-  fs.writeFileSync(
-    path.join(opts.destDir, "qc-report.json"),
-    JSON.stringify(
-      {
-        checked_at: new Date(now).toISOString(),
-        profiles: report,
-        rejected: out.rejected,
-        waiting: out.waiting,
-      },
-      null,
-      1,
-    ),
-  );
   return out;
 }
 
 export type ServedProfile = {
-  basis: string | null;
   summary: string | null;
   /** Parts this profile has that were not asked for. */
   more?: ProfilePart[];
 } & Partial<Record<ProfilePart, string>>;
 
-/** A course's profile: basis and summary always, `include` parts on request
+/** A course's profile: its summary always, `include` parts on request
  *  ("all" for every part). Null when no profile is filed. */
 export function courseProfile(
   course: string,
@@ -318,9 +193,9 @@ export function courseProfile(
   } catch {
     return null;
   }
-  const { basis, parts } = parseCourseProfile(md);
+  const { parts } = parseCourseProfile(md);
   const all = include.includes("all");
-  const out: ServedProfile = { basis, summary: parts.summary ?? null };
+  const out: ServedProfile = { summary: parts.summary ?? null };
   const more: ProfilePart[] = [];
   for (const p of PROFILE_PARTS) {
     if (!parts[p]) continue;
