@@ -35,7 +35,12 @@ type Row = [
 ];
 
 function fixture(opts: {
-  courses: [code: string, text: string | null, parsed: string[]][];
+  courses: [
+    code: string,
+    text: string | null,
+    parsed: string[],
+    description?: string,
+  ][];
   reviewed?: [code: string, expr: string, note?: string][];
   banner?: Record<string, Row[]>;
   term?: string;
@@ -51,11 +56,11 @@ function fixture(opts: {
     "INSERT INTO catalog_year (label, catoid) VALUES ('2026-2027', 49)",
   ).run();
   const ins = db.prepare(
-    "INSERT INTO course (code, subject, number, prereq_text, prereq_parsed) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO course (code, subject, number, prereq_text, prereq_parsed, description) VALUES (?, ?, ?, ?, ?, ?)",
   );
-  for (const [code, text, parsed] of opts.courses) {
+  for (const [code, text, parsed, description] of opts.courses) {
     const [s, n] = code.split(" ");
-    ins.run(code, s, n, text, JSON.stringify(parsed));
+    ins.run(code, s, n, text, JSON.stringify(parsed), description ?? null);
   }
   for (const [code, expr, note] of opts.reviewed ?? []) {
     const text = opts.courses.find((c) => c[0] === code)![1]!;
@@ -189,7 +194,7 @@ test("a condition with no Banner course: the catalog's words, kept as they are",
   assert.equal(r.differs, undefined);
 });
 
-test("catalogConditions: standing, consent and named groups; course wording is left to Banner", () => {
+test("catalogConditions: crisp standing and consent are structured; any other condition is kept whole, in the catalog's words", () => {
   const show = (t: string) =>
     catalogConditions(t).map((e) => JSON.stringify(e));
   assert.deepEqual(show("Sophomore standing and consent of instructor"), [
@@ -197,36 +202,60 @@ test("catalogConditions: standing, consent and named groups; course wording is l
     '{"t":"cond","kind":"consent","value":"instructor"}',
   ]);
   assert.deepEqual(
-    show(
-      "Junior standing and membership in the Clemson University Honors College",
-    ),
+    show("ACCT 2010 and Junior standing and consent of instructor"),
     [
       '{"t":"cond","kind":"standing","value":"junior"}',
-      '{"t":"unknown","text":"membership in the Clemson University Honors College"}',
+      '{"t":"cond","kind":"consent","value":"instructor"}',
     ],
   );
-  // A parenthetical labels the course list beside it (ART 2070 gives one
-  // list per major); it is not a condition of its own.
+  // Not crisp: the whole sentence stays, so nothing is dropped or reworded.
+  assert.deepEqual(show("ANTH 2010 and Anthropology major"), [
+    '{"t":"unknown","text":"ANTH 2010 and Anthropology major"}',
+  ]);
+  assert.deepEqual(show("PSYC 3100 and Junior or Senior standing"), [
+    '{"t":"unknown","text":"PSYC 3100 and Junior or Senior standing"}',
+  ]);
+  // A decimal is not a sentence end (ED 3010 read "a 2 and 0" before).
+  assert.deepEqual(
+    show("Sophomore standing and a 2.0 minimum grade-point average"),
+    [
+      '{"t":"unknown","text":"Sophomore standing and a 2.0 minimum grade-point average"}',
+    ],
+  );
+  // A list of majors after ";" is one sentence (FNR 4900).
   assert.deepEqual(
     show(
-      "ART 1510 (Visual Arts majors); ART 1030 (non- Art Majors); ARCH 1520 (Architecture majors)",
+      "Senior standing in one of the following majors: Environmental and Natural Resources; or Forestry; or Wildlife and Fisheries Biology",
     ),
-    [],
+    [
+      '{"t":"unknown","text":"Senior standing in one of the following majors: Environmental and Natural Resources; or Forestry; or Wildlife and Fisheries Biology"}',
+    ],
   );
+  // Alternatives by major stay one alternative, not stacked requirements.
+  assert.equal(
+    show(
+      "Electrical Engineering major and ECE 2220, each with a grade of C or higher; or Computer Engineering major and ECE 2230. Preq or concurrent enrollment: ECE 4090",
+    ).length,
+    1,
+  );
+  // An exception is kept as written beside the condition, so a reader sees
+  // it (ECE 4300).
+  assert.deepEqual(
+    show(
+      "ECE 3170 and ECE 3300; and consent of instructor. Consent is not required for honors students",
+    ),
+    [
+      '{"t":"cond","kind":"consent","value":"instructor"}',
+      '{"t":"unknown","text":"Consent is not required for honors students"}',
+    ],
+  );
+  // Course wording is left to Banner.
   assert.deepEqual(show("One 3000-level German course"), []);
   assert.deepEqual(
     show("At least six credits of 3000- or 4000-level SPAN coursework"),
     [],
   );
-  // An exception is not a requirement (ECE 4300).
-  assert.deepEqual(
-    show(
-      "ECE 3170 and ECE 3300; and consent of instructor. Consent is not required for honors students",
-    ),
-    ['{"t":"cond","kind":"consent","value":"instructor"}'],
-  );
-  // A condition offered as an alternative to a course is not required.
-  assert.deepEqual(show("MGT 2010 or junior standing"), []);
+  assert.deepEqual(show("CH 1020. Preq or concurrent enrollment: CH 2010"), []);
 });
 
 test("Banner lists none while the catalog names courses: no prerequisite, with a note", () => {
@@ -415,7 +444,7 @@ test("describePrereq reads as a sentence", () => {
         '[major:Marketing] & ?"six credits of 4000-level marketing courses"',
       ),
     ),
-    "Marketing major and six credits of 4000-level marketing courses",
+    'Marketing major — also, per the catalog: "six credits of 4000-level marketing courses"',
   );
   assert.equal(
     describePrereq(parsePrereq("[test:SAT Math Max 640] | MATH 1040>=C")),
@@ -463,6 +492,7 @@ test("ruleFields: one rule shown; the catalog's differing words only in the note
   });
   assert.deepEqual(ruleFields(rules, "CH 2020", { expr: true }), {
     prereq_text: undefined,
+    prereq_parsed: undefined,
     prereq_rule: "CH 1020 and CH 2010 (may be taken the same term)",
     prereq_source: "Banner, Spring 2027",
     prereq_expr: "CH 1020 & ~CH 2010",
@@ -555,4 +585,202 @@ test("a Banner rule that would not read back is not served; the catalog's stands
     banner: { "MATH 1020": [[null, null, null, null, 0, 0, "Odd] Test", "1"]] },
   });
   assert.equal(prereqRules(db, { bannerDb }).get("MATH 1020"), undefined);
+});
+
+test("the catalog wording in the description counts when the prerequisite field is empty (GC 1050)", () => {
+  const { db, bannerDb } = fixture({
+    courses: [
+      ["GC 1020", null, []],
+      [
+        "GC 1050",
+        null,
+        [],
+        "Design principles and end use. Preq or concurrent enrollment: GC 1020.",
+      ],
+    ],
+    banner: { "GC 1050": [[null, "GC", "1020", "D"]] },
+  });
+  const r = prereqRules(db, { bannerDb }).get("GC 1050")!;
+  assert.equal(r.expr, "~GC 1020");
+  assert.equal(r.differs, undefined);
+});
+
+test("same-term wording runs to the sentence end, past a semicolon (CE 3510)", () => {
+  const text =
+    "GEOL 1010. Preq or concurrent enrollment: CE 2060; and IE 3610 or MATH 3020";
+  const { db, bannerDb } = fixture({
+    courses: [
+      ["GEOL 1010", null, []],
+      ["CE 2060", null, []],
+      ["IE 3610", null, []],
+      ["MATH 3020", null, []],
+      ["CE 3510", text, ["GEOL 1010", "CE 2060", "IE 3610", "MATH 3020"]],
+    ],
+    banner: {
+      "CE 3510": [
+        [null, "GEOL", "1010", "D"],
+        ["And", "CE", "2060", "D"],
+        ["And", "IE", "3610", "D", 1],
+        ["Or", "MATH", "3020", "D", 0, 1],
+      ],
+    },
+  });
+  assert.equal(
+    prereqRules(db, { bannerDb }).get("CE 3510")!.expr,
+    "GEOL 1010 & ~CE 2060 & (~IE 3610 | ~MATH 3020)",
+  );
+});
+
+test('"(concurrent enrollment is allowed)" marks the courses it introduces (ENGR 1020)', () => {
+  const text =
+    "A score of 640 on SAT Math; or one of the following MATH courses (concurrent enrollment is allowed): MATH 1040 or MATH 1060 with a grade of C or better";
+  const { db, bannerDb } = fixture({
+    courses: [
+      ["MATH 1040", null, []],
+      ["MATH 1060", null, []],
+      ["ENGR 1020", text, ["MATH 1040", "MATH 1060"]],
+    ],
+    banner: {
+      "ENGR 1020": [
+        [null, "MATH", "1040", "C"],
+        ["Or", "MATH", "1060", "C"],
+      ],
+    },
+  });
+  assert.equal(
+    prereqRules(db, { bannerDb }).get("ENGR 1020")!.expr,
+    "~MATH 1040>=C | ~MATH 1060>=C",
+  );
+});
+
+test("a reviewed either-or of conditions is kept (PKSC 2010: major or minor)", () => {
+  const text = "Packaging Science major or minor";
+  const { db, bannerDb } = fixture({
+    courses: [
+      ["PKSC 1020", null, []],
+      ["PKSC 2010", text, []],
+    ],
+    reviewed: [
+      [
+        "PKSC 2010",
+        "([major:Packaging Science] | [minor:Packaging Science]) & ~PKSC 1020",
+      ],
+    ],
+    banner: { "PKSC 2010": [[null, "PKSC", "1020", "D"]] },
+  });
+  assert.equal(
+    prereqRules(db, { bannerDb }).get("PKSC 2010")!.expr,
+    "~PKSC 1020 & ([major:Packaging Science] | [minor:Packaging Science])",
+  );
+});
+
+test("a term captured only in part is not used: the last complete one is", () => {
+  const { db, bannerDb } = fixture({
+    courses: [
+      ["CH 1020", null, []],
+      ["CH 1010", null, []],
+      ["CH 2010", "CH 1020", ["CH 1020"]],
+      ["CH 2020", null, []],
+    ],
+    banner: { "CH 2010": [[null, "CH", "1020", "D"]], "CH 2020": [] },
+    term: "202701",
+  });
+  const b = new Database(bannerDb);
+  // 202708 has started: one course of two.
+  b.prepare(
+    "INSERT INTO banner_prereq VALUES ('202708', 'CH 2010', 'x', ?)",
+  ).run(
+    JSON.stringify([
+      {
+        andOr: null,
+        open: 0,
+        test: null,
+        score: null,
+        subject: "CH",
+        number: "1010",
+        level: "U",
+        grade: "D",
+        close: 0,
+      },
+    ]),
+  );
+  b.close();
+  const r = prereqRules(db, { bannerDb }).get("CH 2010")!;
+  assert.equal(r.term, "202701");
+  assert.equal(r.expr, "CH 1020");
+});
+
+test("built once per catalog and capture; rebuilt when either file changes", () => {
+  const { db: mem, bannerDb } = fixture({
+    courses: [
+      ["CH 1020", null, []],
+      ["CH 2010", "CH 1020", ["CH 1020"]],
+    ],
+    banner: { "CH 2010": [[null, "CH", "1020", "D"]] },
+  });
+  const file = path.join(path.dirname(bannerDb), "catalog.db");
+  mem.exec(`VACUUM INTO '${file}'`);
+  const db = new Database(file, { readonly: true });
+  const a = prereqRules(db, { bannerDb });
+  assert.equal(prereqRules(db, { bannerDb }), a, "same build reused");
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(bannerDb, later, later);
+  assert.notEqual(prereqRules(db, { bannerDb }), a, "capture changed: rebuilt");
+  // An in-memory catalog is never reused.
+  assert.notEqual(
+    prereqRules(mem, { bannerDb }),
+    prereqRules(mem, { bannerDb }),
+  );
+});
+
+test("conditions kept in the catalog's words are one passage, so alternatives stay alternatives (ART 2070)", () => {
+  const show = (t: string) =>
+    catalogConditions(t).map((e) => JSON.stringify(e));
+  assert.deepEqual(
+    show(
+      "ART 1510 (Visual Arts majors); ART 1030 (non- Art Majors); ARCH 1520 (Architecture majors)",
+    ),
+    [
+      '{"t":"unknown","text":"ART 1510 (Visual Arts majors); ART 1030 (non- Art Majors); ARCH 1520 (Architecture majors)"}',
+    ],
+  );
+});
+
+test("describePrereq sets the catalog's own words apart from the rule", () => {
+  assert.equal(
+    describePrereq(
+      parsePrereq('ANTH 2010 & ?"ANTH 2010 and Anthropology major"'),
+    ),
+    'ANTH 2010 — also, per the catalog: "ANTH 2010 and Anthropology major"',
+  );
+  assert.equal(
+    describePrereq(parsePrereq('?"Visual Arts majors only"')),
+    'Per the catalog: "Visual Arts majors only"',
+  );
+  // A reviewer's ?"…" inside an either-or reads in place.
+  assert.equal(
+    describePrereq(parsePrereq('ECON 2000 | ?"any 2000-level AGRB course"')),
+    "ECON 2000 or any 2000-level AGRB course",
+  );
+});
+
+test("an option Banner lists twice is listed once (CE 3510)", () => {
+  const { db, bannerDb } = fixture({
+    courses: [
+      ["IE 3610", null, []],
+      ["MATH 3020", null, []],
+      ["CE 3510", null, []],
+    ],
+    banner: {
+      "CE 3510": [
+        [null, "MATH", "3020", "D"],
+        ["Or", "MATH", "3020", "D"],
+        ["Or", "IE", "3610", "D"],
+      ],
+    },
+  });
+  assert.equal(
+    prereqRules(db, { bannerDb }).get("CE 3510")!.expr,
+    "MATH 3020 | IE 3610",
+  );
 });

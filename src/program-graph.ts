@@ -166,7 +166,6 @@ const GRADE_RANK: Record<string, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 const sha256 = (s: string) =>
   crypto.createHash("sha256").update(s, "utf8").digest("hex");
 
-/** The usable expression for a course, or its parse state when there is none. */
 /** Banner's rule in place of the reviewed one, where Banner has one. */
 function bannerFacts(rule: PrereqRule | undefined): Partial<CourseFacts> {
   return rule?.source === "banner"
@@ -179,6 +178,7 @@ function bannerFacts(rule: PrereqRule | undefined): Partial<CourseFacts> {
     : {};
 }
 
+/** The usable expression for a course, or its parse state when there is none. */
 function usable(f: CourseFacts | undefined): {
   expr: Expr | null;
   parse: ParseState;

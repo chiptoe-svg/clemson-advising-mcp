@@ -12,6 +12,7 @@
 // "if a student pushes back, we will honor the rule from their catalog".
 // A course Banner has no readable rule for keeps its reviewed rule (or, with
 // none, the catalog wording each caller already falls back to).
+import fs from "node:fs";
 import path from "node:path";
 
 import Database from "better-sqlite3";
@@ -66,10 +67,22 @@ const CONSENT = /^consent of (?:the )?(.+)$/i;
 const CONDITION =
   /\b(?:standing|consent|majors?|minors?|admission|admitted|membership|honors|permission|approval|grade-point|semester credits|credit hours|learning community|declared)\b/i;
 
+/** The catalog's sentences: split at a period or semicolon that ends one
+ *  ("2.75" and "; or Forestry" do not). */
+function sentences(text: string, keepLabel = false): string[] {
+  return text
+    .split(/[.;](?=\s+[A-Z(]|\s*$)/)
+    .map((s) => (keepLabel ? s.trim() : s.trim().replace(LABEL, "").trim()))
+    .filter(Boolean);
+}
+
 /** Standing, consent, major and other conditions in the catalog's wording.
- *  Wording about courses is left out: Banner names the courses. A condition
- *  offered as an alternative to a course ("MGT 2010 or junior standing") is
- *  not required, so it is left out too. */
+ *  A sentence that is only courses and plain standing / consent phrases
+ *  ("ACCT 2010 and Junior standing and consent of instructor") gives those
+ *  as structured conditions. Any other sentence with a condition in it is
+ *  kept whole, in the catalog's words — nothing dropped or reworded; it reads
+ *  as "cannot check" until confirmed (review, 2026-12-03). Sentences about
+ *  courses only are left out: Banner names the courses. */
 export function catalogConditions(text: string): Expr[] {
   const out: Expr[] = [];
   const seen = new Set<string>();
@@ -77,38 +90,70 @@ export function catalogConditions(text: string): Expr[] {
     const k = JSON.stringify(e);
     if (!seen.has(k)) (seen.add(k), out.push(e));
   };
-  // Not split at parentheses: "(Visual Arts majors)" labels the course list
-  // beside it (ART 2070 gives one per major), so it stays with its codes.
-  for (const piece of text.split(/[.;]/)) {
-    for (let part of piece.split(SPLIT)) {
-      part = part
-        .trim()
-        .replace(/^and\s+/i, "")
-        .replace(LABEL, "")
-        .trim();
-      if (!part || CODE.test(part) || !CONDITION.test(part)) continue;
-      // An exception ("Consent is not required for honors students", ECE
-      // 4300) relaxes a condition; it is not one.
-      if (/\b(?:not required|waived?|exempt)\b/i.test(part)) continue;
-      const s = STANDING.exec(part);
-      const c = CONSENT.exec(part);
-      if (s) add({ t: "cond", kind: "standing", value: s[1].toLowerCase() });
-      else if (c && !/[[\]"]/.test(c[1]))
-        add({ t: "cond", kind: "consent", value: c[1].trim() });
-      else add({ t: "unknown", text: part.replace(/["[\]]/g, "") });
-    }
+  const words: string[] = [];
+  for (const s of sentences(text)) {
+    if (!CONDITION.test(s)) continue;
+    const parts = s
+      .split(SPLIT)
+      .map((p) =>
+        p
+          .trim()
+          .replace(/^and\s+/i, "")
+          .replace(/[;,]$/, "")
+          .trim(),
+      )
+      .filter(Boolean);
+    const crisp = parts.map((p) =>
+      CODE.test(p) && !CONDITION.test(p)
+        ? null
+        : STANDING.test(p) || (CONSENT.test(p) && !/["[\]]/.test(p))
+          ? p
+          : undefined,
+    );
+    if (crisp.every((p) => p !== undefined)) {
+      for (const p of crisp) {
+        if (!p) continue;
+        const st = STANDING.exec(p);
+        const c = CONSENT.exec(p);
+        if (st)
+          add({ t: "cond", kind: "standing", value: st[1].toLowerCase() });
+        else if (c) add({ t: "cond", kind: "consent", value: c[1].trim() });
+      }
+    } else words.push(s.replace(/["[\]]/g, ""));
   }
+  // One passage: the catalog's alternatives ("ART 1510 (Visual Arts majors);
+  // ART 1030 (non-Art majors)") stay alternatives, not stacked requirements.
+  if (words.length) add({ t: "unknown", text: words.join("; ") });
   return out;
 }
 
-/** Courses the catalog lets a student take in the same term. */
+/** Courses the catalog lets a student take in the same term: those after
+ *  "concurrent enrollment:" / "concurrent enrollment in", to the sentence
+ *  end, and those after "(concurrent enrollment is allowed)" (ENGR 1020). */
 function concurrentCodes(text: string): Set<string> {
   const out = new Set<string>();
-  for (const m of text.matchAll(
-    /concurrent enrollment(?::|\s+in)\s*([^.;]*)/gi,
-  ))
-    for (const c of m[1].matchAll(new RegExp(CODE, "g"))) out.add(c[0]);
+  for (const s of sentences(text, true))
+    for (const m of s.matchAll(
+      /concurrent enrollment(?::|\s+in\b|\s+is allowed\)\s*:?)(.*)$/gi,
+    ))
+      for (const c of m[1].matchAll(new RegExp(CODE, "g"))) out.add(c[0]);
   return out;
+}
+
+/** The catalog's prerequisite wording: the prerequisite field, else the
+ *  "Preq…" / "Coreq…" sentences at the end of the description, where 120
+ *  courses keep it (GC 1050: "Preq or concurrent enrollment: GC 1020."). */
+export function catalogWording(
+  prereqText: string | null,
+  description: string | null,
+): string | null {
+  const t = prereqText?.trim();
+  if (t) return t;
+  const m =
+    /\b(?:Preq|Coreq)(?:uisites?)?(?: or concurrent enrollment)?:[\s\S]*$/.exec(
+      description ?? "",
+    );
+  return m ? m[0].trim().replace(/\.$/, "") : null;
 }
 
 const DIFFERS: ReadonlySet<Verdict> = new Set<Verdict>([
@@ -145,7 +190,12 @@ function shape(e: Expr, old: Set<string>, conc: Set<string>): Expr {
       let of = e.of;
       if (e.t === "or" && of.some((b) => !viaOld(b)))
         of = of.filter((b) => !viaOld(b));
-      const kids = of.map((c) => shape(c, old, conc));
+      // An option Banner lists twice is listed once (CE 3510: MATH 3020).
+      const kids = [
+        ...new Map(
+          of.map((c) => shape(c, old, conc)).map((k) => [renderPrereq(k), k]),
+        ).values(),
+      ];
       return kids.length === 1 ? kids[0] : { t: e.t, of: kids };
     }
     default:
@@ -167,9 +217,13 @@ function concurrentLeaves(e: Expr, out = new Set<string>()): Set<string> {
   return out;
 }
 
-/** Conditions a reviewed rule requires outright (not inside an Or). */
+/** Conditions a reviewed rule requires outright: not inside an Or with a
+ *  course, but an Or of conditions only is kept whole (PKSC 2010:
+ *  "Packaging Science major or minor"). */
 function requiredConditions(e: Expr): Expr[] {
-  if (e.t === "cond" && e.kind !== "test") return [e];
+  const isCond = (x: Expr) => x.t === "cond" && x.kind !== "test";
+  if (isCond(e)) return [e];
+  if (e.t === "or" && e.of.every(isCond)) return [e];
   if (e.t === "and") return e.of.flatMap(requiredConditions);
   return [];
 }
@@ -179,6 +233,7 @@ function bannerRule(input: {
   term: string;
   rows: BannerPrereqRow[];
   text: string | null;
+  description: string | null;
   parsed: string[];
   /** The catalog's corequisites (course.coreq_parsed): taken together. */
   coreqs: string[];
@@ -189,7 +244,12 @@ function bannerRule(input: {
   const read = bannerRowsToExpr(input.rows);
   if (read.error || read.ambiguous || (read.expr && hasUnknown(read.expr)))
     return null;
-  const text = input.text?.trim() || null;
+  const text = catalogWording(input.text, input.description);
+  // Wording found in the description has no parsed list: its codes are it.
+  const parsed =
+    input.parsed.length || !text
+      ? input.parsed
+      : [...new Set(text.match(new RegExp(CODE, "g")) ?? [])];
   let reviewed: Expr | null = null;
   try {
     reviewed = input.reviewed ? parsePrereq(input.reviewed) : null;
@@ -199,7 +259,7 @@ function bannerRule(input: {
   const cmp = compareCourse({
     banner: input.rows,
     text,
-    parsed: input.parsed,
+    parsed,
     reviewed: reviewed ? input.reviewed : null,
     known: input.known,
   });
@@ -275,9 +335,17 @@ function loadBanner(
     return null;
   }
   try {
-    const t = b.prepare("SELECT MAX(term) AS term FROM banner_prereq").get() as
-      { term: string | null } | undefined;
-    if (!t?.term) return null;
+    // The latest COMPLETE term: one still being captured (fewer than 90% of
+    // the courses of the fullest term) is passed over, so a half-finished
+    // run never sends most courses back to the catalog wording.
+    const counts = b
+      .prepare(
+        "SELECT term, COUNT(*) AS n FROM banner_prereq GROUP BY term ORDER BY term DESC",
+      )
+      .all() as { term: string; n: number }[];
+    const most = Math.max(0, ...counts.map((c) => c.n));
+    const t = counts.find((c) => c.n >= 0.9 * most);
+    if (!t) return null;
     const rows = new Map<string, BannerPrereqRow[]>();
     for (const r of b
       .prepare("SELECT code, rows_json FROM banner_prereq WHERE term = ?")
@@ -314,12 +382,41 @@ function catalogYear(db: Database.Database): string {
   }
 }
 
+// One build per catalog file and capture file, as long as neither changes:
+// a request reads the rules two or three times (details, then dependents),
+// and a build is ~30 ms. Keyed on the files' change times, so a sync or a new
+// capture is picked up on the next call. An in-memory catalog (tests) is
+// never reused.
+let built: { key: string; rules: Map<string, PrereqRule> } | null = null;
+const stamp = (f: string) => {
+  try {
+    return `${f}@${fs.statSync(f).mtimeMs}`;
+  } catch {
+    return `${f}@none`;
+  }
+};
+
 /** The rule for every course that has one, by course code. A course absent
  *  here has neither a Banner nor a reviewed rule: callers read the catalog
  *  wording, as they always have. */
 export function prereqRules(
   db: Database.Database,
   opts: { bannerDb?: string } = {},
+): Map<string, PrereqRule> {
+  const file = opts.bannerDb ?? bannerPrereqDb();
+  const key =
+    db.name && db.name !== ":memory:"
+      ? `${stamp(db.name)}|${file ? stamp(file) : "off"}`
+      : null;
+  if (key && built?.key === key) return built.rules;
+  const out = buildRules(db, file);
+  if (key) built = { key, rules: out };
+  return out;
+}
+
+function buildRules(
+  db: Database.Database,
+  file: string | null,
 ): Map<string, PrereqRule> {
   const reviewed = reviewedRules(db);
   const out = new Map<string, PrereqRule>();
@@ -331,18 +428,18 @@ export function prereqRules(
       source: "reviewed",
       ...(r.note ? { note: r.note } : {}),
     });
-  const file = opts.bannerDb ?? bannerPrereqDb();
   const banner = file ? loadBanner(file) : null;
   if (!banner) return out;
   const courses = db
     .prepare(
-      "SELECT code, prereq_text, prereq_parsed, coreq_parsed FROM course",
+      "SELECT code, prereq_text, prereq_parsed, coreq_parsed, description FROM course",
     )
     .all() as {
     code: string;
     prereq_text: string | null;
     prereq_parsed: string | null;
     coreq_parsed: string | null;
+    description: string | null;
   }[];
   const known = new Set(courses.map((c) => c.code));
   const year = catalogYear(db);
@@ -354,6 +451,7 @@ export function prereqRules(
       term: banner.term,
       rows,
       text: c.prereq_text,
+      description: c.description,
       parsed: codeList(c.prereq_parsed),
       coreqs: codeList(c.coreq_parsed),
       reviewed: reviewed.get(c.code)?.expr ?? null,
@@ -365,12 +463,27 @@ export function prereqRules(
   return out;
 }
 
-const GROUP = (e: Expr) =>
-  e.t === "and" || e.t === "or" ? `(${describePrereq(e)})` : describePrereq(e);
+const GROUP = (e: Expr): string =>
+  e.t === "and" || e.t === "or" ? `(${describeRule(e)})` : describeRule(e);
 
 /** The rule as a reader would say it. */
 export function describePrereq(e: Expr | null): string {
   if (!e) return "None";
+  // The catalog's own words, kept whole (catalogConditions), are set apart
+  // from the rule rather than read as one more "and".
+  if (e.t === "unknown") return `Per the catalog: "${e.text}"`;
+  if (e.t === "and" && e.of.some((c) => c.t === "unknown")) {
+    const rest = e.of.filter((c) => c.t !== "unknown");
+    const words = e.of.flatMap((c) => (c.t === "unknown" ? [c.text] : []));
+    const said = `"${words.join("; ")}"`;
+    return rest.length
+      ? `${describeRule(rest.length === 1 ? rest[0] : { t: "and", of: rest })} — also, per the catalog: ${said}`
+      : `Per the catalog: ${said}`;
+  }
+  return describeRule(e);
+}
+
+function describeRule(e: Expr): string {
   switch (e.t) {
     case "course":
       return (
@@ -411,8 +524,10 @@ export type RuleFieldSet = {
   review_note?: string;
   reviewed_prereq?: string;
   /** Set to undefined (so dropped from JSON) where Banner's rule is served:
-   *  one rule is shown, the catalog's differing wording only in prereq_note. */
+   *  one rule is shown, the catalog's differing wording only in prereq_note.
+   *  prereq_parsed too: the catalog's list beside "None" contradicted it. */
   prereq_text?: undefined;
+  prereq_parsed?: undefined;
 };
 
 /** Fields to spread into a course answer AFTER its catalog fields. `expr`
@@ -433,6 +548,7 @@ export function ruleFields(
     };
   return {
     prereq_text: undefined,
+    prereq_parsed: undefined,
     prereq_rule: describePrereq(r.expr ? parsePrereq(r.expr) : null),
     prereq_source: `Banner, ${termName(r.term ?? "")}`,
     ...(opts.expr && r.expr ? { prereq_expr: r.expr } : {}),
