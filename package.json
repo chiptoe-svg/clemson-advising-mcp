@@ -22,6 +22,7 @@
     "clemson:refresh": "tsx scripts/clemson-refresh.ts",
     "clemson:convert": "tsx scripts/clemson-convert-snapshots.ts",
     "clemson:backfill": "tsx scripts/clemson-backfill-snapshots.ts",
+    "course-profiles:ingest": "tsx scripts/course-profiles-ingest.ts",
     "test": "MCP_USAGE_ANALYTICS=off node --import tsx --test --test-timeout=60000 \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "format": "prettier --write \"src/**/*.ts\" \"*.{md,json}\"",
