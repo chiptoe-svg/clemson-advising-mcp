@@ -69,7 +69,7 @@ import {
 import { toEasternIso } from "../eastern-time.js";
 import { log } from "../log.js";
 import { resolveTerm } from "../term-resolve.js";
-import { REVIEW_FIELDS_NOTE, reviewFieldsFor } from "../reviewed-prereq.js";
+import { RULE_FIELDS_NOTE, ruleFieldsFor } from "../prereq-rule.js";
 import { loadRuleFacts, prereqEligibility } from "../prereq-eligibility.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
@@ -175,7 +175,7 @@ const getCourseDetailsDescription = (hint: string) =>
   "differ, textbooks), expectations, topics, catalog_text, schedule (one " +
   "section's printed schedule), capture (curriculum capture notes), other, " +
   "or all. " +
-  REVIEW_FIELDS_NOTE;
+  RULE_FIELDS_NOTE;
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -1428,9 +1428,10 @@ export function makeGetCourseDetails(
           // Same convention as compactSearchResult (clemson-classes.ts):
           // absent means "none" — omit rather than including an empty array.
           if (coreqs.length > 0) body.coreqs = coreqs;
-          // A reviewer's correction to the catalog wording travels with it
-          // (GC 2070 went 0/4 when only the graph carried it, 2026-10-20).
-          Object.assign(body, reviewFieldsFor([courseCode]).get(courseCode));
+          // The rule to follow (Banner's, Chip 2026-12-03), or a reviewer's
+          // correction to the catalog wording (GC 2070 went 0/4 when only the
+          // graph carried it, 2026-10-20).
+          Object.assign(body, ruleFieldsFor([courseCode]).get(courseCode));
           // Always present, even when empty: "what needs this course?" with
           // no answer must read as zero, not as a field that was never asked.
           body.prerequisite_for = await getDependents(courseCode, {
@@ -1471,11 +1472,16 @@ export const getCourseDetails: McpToolDefinition = makeGetCourseDetails();
 
 const GET_COURSE_FACTS_DESCRIPTION =
   "Catalog facts for MANY courses in one call (up to 200 codes, normalized, " +
-  "duplicates collapsed): credits, title, prereq_text (plus review_note / " +
-  "reviewed_prereq where a reviewer corrected it — use those), prereq_expr " +
-  "(the hand-reviewed rule as a structured expression — & all, | any, ~ same " +
-  'term, >=C grade, [cond:value], ?"text" — for every course that has one; ' +
-  "absent: read prereq_text), prereq_parsed, " +
+  "duplicates collapsed): credits, title, prereq_rule (the prerequisite to " +
+  "follow: Banner's for the current term, prereq_source names it; " +
+  '"None" means no prerequisite — do not fall back to the catalog), ' +
+  "prereq_differs / prereq_note where the catalog says otherwise, " +
+  "prereq_text (the catalog wording, only where no prereq_rule is served; " +
+  "plus review_note / reviewed_prereq where a reviewer corrected it — use " +
+  "those), prereq_expr (the rule as a structured expression — & all, | " +
+  'any, ~ same term, >=C grade, [cond:value], ?"text" — for every course ' +
+  "that has one; absent: read prereq_rule, else prereq_text), prereq_parsed " +
+  "(the catalog's flat list), " +
   "coreq_parsed, and the structured coreqs pairing — the get-course-details " +
   "catalog fields a degree audit needs, batch-shaped: pass every course of " +
   "a plan at once. Three-state per entry: found true with the facts; found " +
@@ -1560,7 +1566,7 @@ export function makeGetCourseFacts(
         return err(`Not course codes: ${bad.join(", ")} — e.g. "GC 3400".`);
       try {
         const courses: Record<string, unknown>[] = [];
-        const reviews = reviewFieldsFor(codes, { expr: true });
+        const reviews = ruleFieldsFor(codes, { expr: true });
         for (const code of codes) {
           const c = (await getCourse(code)) as Record<string, unknown> | null;
           if (c === null || c === undefined) {

@@ -13,19 +13,27 @@
 // a review can add a prerequisite the wording omits (GC 2070 also needs GC
 // 1050) or remove one it lists (GC 3020 does not need COOP 1010). Such a
 // dependent carries review_note, because its wording alone would not show
-// why it is listed (2026-10-20). Shared by get-course-details (schedule server) and get-course
-// (catalog server) so the two can never give different answers.
+// why it is listed (2026-10-20). Banner's current-term rule (src/
+// prereq-rule.ts, 2026-12-03) replaces both the same way, and such a
+// dependent carries prereq_rule instead of the wording. Shared by
+// get-course-details (schedule server) and get-course (catalog server) so
+// the two can never give different answers.
 
 import type Database from "better-sqlite3";
 
 import { normalizeCourseCode } from "./catalog-read.js";
-import { reviewedRules } from "./reviewed-prereq.js";
+import { parsePrereq } from "./prereq-expr.js";
+import { describePrereq, prereqRules } from "./prereq-rule.js";
 
 export interface Dependent {
   code: string;
   title: string | null;
-  /** The dependent's own prerequisite wording, verbatim. */
-  prereq_text: string | null;
+  /** The dependent's own prerequisite wording, verbatim; absent when
+   *  prereq_rule (Banner's rule, the one to follow) is served instead. */
+  prereq_text?: string | null;
+  prereq_rule?: string;
+  /** The catalog's differing wording, beside prereq_rule. */
+  prereq_note?: string;
   /** 1 = names the course directly; 2+ = further down the chain. */
   depth: number;
   /** For depth >= 2: the course one level up that this one names. */
@@ -44,9 +52,10 @@ export interface DependentsResult {
 }
 
 export const DEPENDENTS_BASIS =
-  "Courses whose published prerequisite names this course — or whose " +
-  "reviewed rule does, where a reviewer corrected the wording (review_note " +
-  "says so). Read each prereq_text: the course may be required, one of " +
+  "Courses whose prerequisite names this course: Banner's rule for the " +
+  "current term (prereq_rule) where served, else the catalog wording " +
+  "(prereq_text) or a reviewer's correction of it (review_note says so). " +
+  "Read each one: the course may be required, one of " +
   "several options, or allowed in the same term — this list does not say " +
   "which.";
 
@@ -69,7 +78,7 @@ export function prerequisiteFor(
   const one = db.prepare(
     "SELECT code, title, prereq_text FROM course WHERE code = ?",
   );
-  const rules = reviewedRules(db);
+  const rules = prereqRules(db);
   type Row = { code: string; title: string | null; prereq_text: string | null };
   /** Direct dependents: the flat list, overridden by reviewed rules. */
   const directOf = (parent: string): Row[] => {
@@ -99,15 +108,23 @@ export function prerequisiteFor(
       for (const r of rows) {
         if (seen.has(r.code)) continue;
         seen.add(r.code);
+        const rule = rules.get(r.code);
         found.set(r.code, {
           code: r.code,
           title: r.title,
-          prereq_text: r.prereq_text,
+          ...(rule?.source === "banner"
+            ? {
+                prereq_rule: describePrereq(
+                  rule.expr ? parsePrereq(rule.expr) : null,
+                ),
+                ...(rule.differs ? { prereq_note: rule.note } : {}),
+              }
+            : {
+                prereq_text: r.prereq_text,
+                ...(rule?.note ? { review_note: rule.note } : {}),
+              }),
           depth,
           ...(depth > 1 ? { via: parent } : {}),
-          ...(rules.get(r.code)?.note
-            ? { review_note: rules.get(r.code)!.note }
-            : {}),
         });
         next.push(r.code);
       }

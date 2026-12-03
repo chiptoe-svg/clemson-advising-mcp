@@ -6,8 +6,9 @@
 // list cannot read, or a prerequisite still in progress), and it must never
 // be folded into "eligible" — that would be silence read as absence again.
 //
-// Rule source, in order: the reviewed expression (core/prereqs, current
-// against the catalog text) when there is one, else the catalog's flat
+// Rule source, in order: Banner's current-term rule, else the reviewed
+// expression (core/prereqs, current against the catalog text) when there is
+// one (prereqRules, src/prereq-rule.ts), else the catalog's flat
 // prereq_parsed list read conservatively. SIDE-EFFECT-FREE: no tool
 // registration here, so the schedule and catalog tools can both import it.
 import Database from "better-sqlite3";
@@ -22,13 +23,14 @@ import {
   type Expr,
   type Tri,
 } from "./prereq-expr.js";
-import { reviewedRules } from "./reviewed-prereq.js";
+import { describePrereq, prereqRules } from "./prereq-rule.js";
 
 export interface CourseRuleFacts {
   prereqText: string | null;
   /** The catalog's flat prereq_parsed codes, "GC 3400" form. */
   flat: string[] | null;
-  /** The reviewed expression, only when current against prereqText. */
+  /** The rule to check (prereqRules): Banner's for the current term, else
+   *  a reviewed expression still current against prereqText. */
   reviewed: string | null;
 }
 
@@ -229,7 +231,7 @@ export function loadRuleFacts(
     return null;
   }
   try {
-    const rules = reviewedRules(db);
+    const rules = prereqRules(db);
     const one = db.prepare(
       "SELECT prereq_text, prereq_parsed FROM course WHERE code = ? LIMIT 1",
     );
@@ -246,11 +248,24 @@ export function loadRuleFacts(
       } catch {
         flat = null;
       }
-      out.set(code, {
-        prereqText: r.prereq_text,
-        flat,
-        reviewed: rules.get(code)?.expr ?? null,
-      });
+      const rule = rules.get(code);
+      // A rule that names nothing (Banner lists none and the catalog adds no
+      // condition) means no prerequisite, whatever the catalog wording says.
+      out.set(
+        code,
+        rule && rule.expr === null
+          ? { prereqText: null, flat: [], reviewed: null }
+          : {
+              // Banner's rule is relayed in its own words, never beside
+              // catalog wording it overrides (one rule shown, 2026-12-03).
+              prereqText:
+                rule?.source === "banner" && rule.expr
+                  ? describePrereq(parsePrereq(rule.expr))
+                  : r.prereq_text,
+              flat,
+              reviewed: rule?.expr ?? null,
+            },
+      );
     }
     return out;
   } catch {

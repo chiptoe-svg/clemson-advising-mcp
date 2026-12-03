@@ -4,13 +4,14 @@
 // course when that course's prerequisite names it, directly or down a chain.
 // Only REQUIRED prerequisites count (final review: PSYC 3090, one of six
 // either-or options for FIN 3110, "unlocked" three Accounting courses): a
-// reviewed rule's required leaves, else the catalog's flat list only when its
-// wording has no "or" (a flat list cannot tell "and" from "or").
+// rule's required leaves (Banner's, else a reviewed one; prereqRules), else
+// the catalog's flat list only when its wording has no "or" (a flat list
+// cannot tell "and" from "or").
 import type Database from "better-sqlite3";
 
 import { normalizeCourseCode } from "./catalog-read.js";
 import { parsePrereq, requiredCodes } from "./prereq-expr.js";
-import { reviewedRules } from "./reviewed-prereq.js";
+import { prereqRules } from "./prereq-rule.js";
 
 /**
  * prerequisite course → the program courses (not yet completed) that need
@@ -29,14 +30,14 @@ export function programUnlocks(
     prereq_text: string | null;
     prereq_parsed: string | null;
   }[];
-  const rules = reviewedRules(db);
+  const rules = prereqRules(db);
   const needs = new Map<string, string[]>();
   for (const r of rows) {
     const reviewed = rules.get(r.code);
     let names: string[] = [];
     if (reviewed)
       try {
-        names = requiredCodes(parsePrereq(reviewed.expr));
+        names = reviewed.expr ? requiredCodes(parsePrereq(reviewed.expr)) : [];
       } catch {
         names = [];
       }
