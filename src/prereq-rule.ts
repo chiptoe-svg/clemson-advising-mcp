@@ -60,13 +60,20 @@ const LABEL =
   /^(?:preq(?:uisites?)?|coreq(?:uisites?)?)(?: or concurrent enrollment)?:\s*/i;
 const STANDING = /^(freshman|sophomore|junior|senior) standing$/i;
 const CONSENT = /^consent of (?:the )?(.+)$/i;
-// Conditions on the STUDENT. Wording about how much coursework ("18 hours of
-// English coursework", "completion of three graphic communications
-// courses", a General Education requirement) is about courses, and Banner
-// owns the courses: like a course code, it is left to Banner's rule
-// (review of dcd9379; Chip 2026-12-03, Banner is the rule).
+// Conditions on the STUDENT.
 const CONDITION =
   /\b(?:standing|consent|majors?|minors?|admission|admitted|membership|honors|permission|approval|grade-point|GPA|semester credits|credit hours|status|learning community|declared)\b/i;
+// How much coursework ("18 hours of English coursework", "completion of three
+// graphic communications courses", "One 3000-level German course", a General
+// Education requirement): Banner's table holds course codes, not amounts, so
+// GC 4510 would read as junior standing alone (Chip, 2026-12-03). Wording
+// that names a course code is still Banner's.
+const COURSEWORK =
+  /\b(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:semester\s+)?(?:credits?|hours)\s+(?:of|in)\b|completion of\b|general education\b|\d{4}-level\b[^.;]*\bcourse\b)/i;
+// Coursework that is one course ("One 3000-level German course", "three
+// credits of 3000-level SPAN coursework"): where Banner's rule is a list to
+// choose from, that list is it (GER 4050, SPAN 3040).
+const ONE_COURSE = /\bcourse\b|\b(?:three|3)\s+credits\b/i;
 
 /** The catalog's sentences: split at a period or semicolon that ends one
  *  ("2.75" and "; or Forestry" do not). */
@@ -81,14 +88,15 @@ function sentences(text: string, keepLabel = false): string[] {
 // condition phrase. "Food Science and Human Nutrition major" has none, so it
 // stays whole.
 const STARTER =
-  /^(?:(?:second[- ]semester\s+)?(?:freshman|sophomore|junior|senior)\b|consent\b|admission\b|membership\b|permission\b|approval\b|completion\b|at least\b|(?:a\s+)?(?:[\d.]+\s+)?minimum\b)/i;
+  /^(?:(?:second[- ]semester\s+)?(?:freshman|sophomore|junior|senior)\b|consent\b|admission\b|membership\b|permission\b|approval\b|completion\b|at least\b|general education\b|(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:credits?|hours)\b|(?:a\s+)?(?:[\d.]+\s+)?minimum\b)/i;
 // Wording attached to a course ("each with a grade of C or higher").
 const WITH_COURSE = /^(?:each\s+)?with\b/i;
 // Sentences that relax or advise rather than require: "Consent is not
 // required for honors students" (ECE 4300), "Non-Microbiology majors are
-// eligible to enroll…" (MICR 4150), "Students are expected to…" (BCHM 4920).
+// eligible to enroll…" (MICR 4150), "Students are expected to…" (BCHM 4920),
+// "…may request an override" (CH 4710), "…has a 6000-level counterpart".
 const NOT_A_REQUIREMENT =
-  /\b(?:not required|waived?|exempt|(?:is|are) eligible|expected to|recommended|encouraged)\b/i;
+  /\b(?:not required|waived?|exempt|(?:is|are) eligible|expected to|recommended|encouraged|override|counterpart)\b/i;
 
 /** Standing, consent, major and other conditions in the catalog's wording,
  *  which Banner's prerequisite table does not carry. Banner owns the courses,
@@ -97,7 +105,11 @@ const NOT_A_REQUIREMENT =
  *  and any major label on it ("ART 3060 (Visual Arts majors)"). Plain
  *  standing and consent phrases are structured; any other condition is kept
  *  in the catalog's words, all of them as one passage (review, 2026-12-03). */
-export function catalogConditions(text: string): Expr[] {
+export function catalogConditions(
+  text: string,
+  /** Banner's rule offers a list of courses to choose from. */
+  bannerList = false,
+): Expr[] {
   const out: Expr[] = [];
   const words: string[] = [];
   const seen = new Set<string>();
@@ -106,7 +118,8 @@ export function catalogConditions(text: string): Expr[] {
     if (!seen.has(k)) (seen.add(k), out.push(e));
   };
   for (const s of sentences(text)) {
-    if (!CONDITION.test(s) || NOT_A_REQUIREMENT.test(s)) continue;
+    if (!(CONDITION.test(s) || COURSEWORK.test(s)) || NOT_A_REQUIREMENT.test(s))
+      continue;
     // Pieces, split at "and", "," and ";", then rejoined wherever neither
     // side names a course and the next does not start a new condition.
     const bits = s.split(/(,?\s+and\s+|;\s*(?:and\s+)?|,\s+)/);
@@ -121,7 +134,11 @@ export function catalogConditions(text: string): Expr[] {
       else pieces.push({ text: bit, course });
     }
     for (const p of pieces) {
-      if (p.course || !CONDITION.test(p.text)) continue;
+      if (p.course) continue;
+      if (!CONDITION.test(p.text)) {
+        if (!COURSEWORK.test(p.text)) continue;
+        if (bannerList && ONE_COURSE.test(p.text)) continue;
+      }
       const st = STANDING.exec(p.text);
       const c = CONSENT.exec(p.text);
       if (st) add({ t: "cond", kind: "standing", value: st[1].toLowerCase() });
@@ -278,12 +295,17 @@ function bannerRule(input: {
     ...(reviewed ? concurrentLeaves(reviewed) : concurrentCodes(text ?? "")),
     ...input.coreqs,
   ]);
-  const conds = reviewed
-    ? requiredConditions(reviewed)
-    : catalogConditions(text ?? "");
   const base = read.expr
     ? shape(read.expr, new Set(cmp.old_codes), conc)
     : null;
+  const conds = reviewed
+    ? requiredConditions(reviewed)
+    : catalogConditions(
+        text ?? "",
+        !!base &&
+          (base.t === "or" ||
+            (base.t === "and" && base.of.some((x) => x.t === "or"))),
+      );
   const parts = [
     ...(base ? (base.t === "and" ? base.of : [base]) : []),
     ...conds,
