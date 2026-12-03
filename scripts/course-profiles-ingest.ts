@@ -34,10 +34,10 @@ if (!fs.existsSync(srcDir)) {
 const cat = new Database(CATALOG_DB, { readonly: true });
 const known = new Map<string, CatalogEntry>(
   (
-    cat.prepare("SELECT code, title, description FROM course").all() as ({
+    cat.prepare("SELECT code, title FROM course").all() as ({
       code: string;
     } & CatalogEntry)[]
-  ).map((r) => [r.code, { title: r.title, description: r.description }]),
+  ).map((r) => [r.code, { title: r.title }]),
 );
 cat.close();
 
@@ -52,5 +52,5 @@ for (const x of r.held) console.log(`held: ${x}`);
 for (const x of r.rejected) console.log(`rejected: ${x}`);
 console.log(
   `into ${COURSE_PROFILES_DIR} (${new Date().toISOString()}); ` +
-    "warnings and every status: qc-report.json there",
+    "every status: qc-report.json there",
 );

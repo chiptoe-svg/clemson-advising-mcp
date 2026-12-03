@@ -106,7 +106,6 @@ const fileFor = (code: string) => `${code.replace(" ", "-")}.md`;
 /** What the catalog says about a course, for the checks below. */
 export interface CatalogEntry {
   title: string | null;
-  description: string | null;
 }
 
 const MIN_CHARS = 2000;
@@ -120,29 +119,17 @@ const norm = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 const words = (s: string) => new Set(norm(s).match(/[a-z]{4,}/g) ?? []);
-/** Lines specific enough to mean copied text (not table rules or headers). */
-const contentLines = (s: string | undefined) =>
-  new Set(
-    (s ?? "")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(
-        (l) => l.length > 20 && !/^\|[\s|:-]+\|$/.test(l) && !l.startsWith("#"),
-      ),
-  );
-
 /**
- * Problems that set a profile aside (`hold`: not served) and ones worth a
- * look that still file it (`warn`). `others` are the other courses'
- * profiles, for near-duplicates.
+ * Obvious problems that set a profile aside (not served). Nothing else is
+ * flagged: a profile is a representative look at what a course delivers,
+ * and wording or overlap with a sibling course is not a defect (Chip,
+ * 2026-12-02).
  */
 export function checkProfile(
   md: string,
   entry: CatalogEntry,
-  others: ParsedProfile[],
-): { hold: string[]; warn: string[] } {
+): { hold: string[] } {
   const hold: string[] = [];
-  const warn: string[] = [];
   const p = parseCourseProfile(md);
   if (md.length < MIN_CHARS)
     hold.push(`only ${md.length} characters: too short to be a whole profile`);
@@ -185,31 +172,7 @@ export function checkProfile(
       );
   }
 
-  if (entry.description) {
-    const head = norm(entry.description).slice(0, 60);
-    if (!norm(p.parts.catalog_text ?? "").includes(head))
-      warn.push(
-        "the profile's course description differs from the catalog " +
-          "description (the syllabus may word it its own way; check it is " +
-          "the same course)",
-      );
-  }
-
-  for (const o of others) {
-    if (o.code === p.code) continue;
-    for (const part of ["outcomes", "schedule"] as const) {
-      const a = contentLines(p.parts[part]);
-      const b = contentLines(o.parts[part]);
-      if (!a.size || !b.size) continue;
-      const shared = [...a].filter((l) => b.has(l)).length;
-      if (shared / Math.min(a.size, b.size) >= 0.7)
-        warn.push(
-          `${part} nearly match ${o.code}'s (${shared} of ${a.size} lines): ` +
-            "taught together, or the wrong syllabus?",
-        );
-    }
-  }
-  return { hold, warn };
+  return { hold };
 }
 
 /**
@@ -246,7 +209,7 @@ export function ingestCourseProfiles(opts: {
   };
   const report: Record<
     string,
-    { status: string; source: string; hold?: string[]; warn: string[] }
+    { status: string; source: string; hold?: string[] }
   > = {};
   fs.mkdirSync(opts.destDir, { recursive: true });
   const heldDir = path.join(opts.destDir, "held");
@@ -276,12 +239,11 @@ export function ingestCourseProfiles(opts: {
     }
     candidates.push({ name, code, md });
   }
-  const parsed = candidates.map((c) => parseCourseProfile(c.md));
 
   for (const { name, code, md } of candidates) {
     const base = fileFor(code).slice(0, -3);
     const dest = path.join(opts.destDir, fileFor(code));
-    const { hold, warn } = checkProfile(md, opts.known.get(code)!, parsed);
+    const { hold } = checkProfile(md, opts.known.get(code)!);
     if (hold.length) {
       fs.mkdirSync(heldDir, { recursive: true });
       fs.writeFileSync(path.join(heldDir, `${base}.md`), md);
@@ -296,13 +258,12 @@ export function ingestCourseProfiles(opts: {
           : "held",
         source: name,
         hold,
-        warn,
       };
       continue;
     }
     for (const ext of [".md", ".reasons.txt"])
       fs.rmSync(path.join(heldDir, base + ext), { force: true });
-    report[code] = { status: "filed", source: name, warn };
+    report[code] = { status: "filed", source: name };
     if (fs.existsSync(dest)) {
       if (fs.readFileSync(dest, "utf8") === md) {
         out.unchanged.push(code);

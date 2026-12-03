@@ -118,12 +118,7 @@ test("a heading no part claims is kept, under other", () => {
 
 /** Catalog entries the ingest checks against. */
 const catalog = (...codes: string[]) =>
-  new Map(
-    codes.map((c) => [
-      c,
-      { title: "Test Course", description: "Official words." },
-    ]),
-  );
+  new Map(codes.map((c) => [c, { title: "Test Course" }]));
 
 const dirs = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cprof-"));
@@ -248,12 +243,11 @@ test("served: basis and summary always, other parts on request", () => {
 });
 
 // --- quality check (Chip, 2026-12-02) -----------------------------------------
-const ENTRY = { title: "Test Course", description: "Official words." };
-const check = (md: string, others: string[] = []) =>
-  checkProfile(md, ENTRY, others.map(parseCourseProfile));
+const ENTRY = { title: "Test Course" };
+const check = (md: string) => checkProfile(md, ENTRY);
 
 test("a sound profile passes with nothing to report", () => {
-  assert.deepEqual(check(PROFILE), { hold: [], warn: [] });
+  assert.deepEqual(check(PROFILE), { hold: [] });
 });
 
 test("missing core parts hold the profile", () => {
@@ -288,7 +282,12 @@ test("template leftovers hold the profile, but TBD in a printed schedule is real
     /template text/,
   );
   assert.deepEqual(
-    check(PROFILE.replace("Mon 8/24 Chapter 1", "Mon 8/24 Readings TBD; TODO list due")).hold,
+    check(
+      PROFILE.replace(
+        "Mon 8/24 Chapter 1",
+        "Mon 8/24 Readings TBD; TODO list due",
+      ),
+    ).hold,
     [],
   );
 });
@@ -305,23 +304,6 @@ test("a tiny file holds the profile", () => {
     check("# ZZZ 3010: Test Course\n\nBest guess from 1.\n").hold.join(),
     /short/,
   );
-});
-
-test("catalog wording that differs is a warning, not a hold", () => {
-  const r = checkProfile(
-    PROFILE,
-    { title: "Test Course", description: "Newer words entirely." },
-    [],
-  );
-  assert.deepEqual(r.hold, []);
-  assert.match(r.warn.join(), /catalog description/);
-});
-
-test("near-duplicate outcomes or schedule of another course are a warning naming it", () => {
-  const twin = PROFILE.replace("# ZZZ 3010", "# ZZZ 4010");
-  const r = check(PROFILE, [twin]);
-  assert.deepEqual(r.hold, []);
-  assert.match(r.warn.join(), /ZZZ 4010/);
 });
 
 test("a held profile is set aside with its reasons, and a filed good version keeps serving", () => {
@@ -360,19 +342,19 @@ test("a held profile is set aside with its reasons, and a filed good version kee
   assert.equal(fs.existsSync(path.join(dest, "held", "ZZZ-3010.md")), false);
 });
 
-test("every run writes a report of each profile's status and warnings", () => {
+test("every run writes a report of each profile's status", () => {
   const { src, dest } = dirs();
   put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
   ingestCourseProfiles({
     srcDir: src,
     destDir: dest,
-    known: new Map([
-      ["ZZZ 3010", { title: "Test Course", description: "Newer words." }],
-    ]),
+    known: catalog("ZZZ 3010"),
   });
   const report = JSON.parse(
     fs.readFileSync(path.join(dest, "qc-report.json"), "utf8"),
   );
-  assert.equal(report.profiles["ZZZ 3010"].status, "filed");
-  assert.match(report.profiles["ZZZ 3010"].warn.join(), /catalog description/);
+  assert.deepEqual(report.profiles["ZZZ 3010"], {
+    status: "filed",
+    source: "ZZZ-3010-representative-syllabus.md",
+  });
 });
