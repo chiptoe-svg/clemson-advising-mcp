@@ -16,6 +16,7 @@
 // querySectionsEngine itself enforces NO required discriminator, so each tool
 // here supplies its own (subject/course_number, current_crns, crns,
 // course_code/crn) to avoid an unbounded scan.
+import { courseProfile, PROFILE_PARTS } from "../course-profiles.js";
 import {
   searchClemsonClasses as searchClemsonClassesLive,
   getClemsonSectionDetails as getClemsonSectionDetailsLive,
@@ -167,6 +168,13 @@ const getCourseDetailsDescription = (hint: string) =>
   "Each entry in coreqs comes from the catalog's structured corequisite " +
   "field (source 'catalog_coreq'); a course with none listed returns an " +
   "empty coreqs list — do not infer one. " +
+  "With course_code, a course that has a profile (a best guess from its " +
+  "section syllabi, internal) carries profile: basis (what the guess rests " +
+  "on — say it is a best guess) and summary; profile.more lists the other " +
+  "parts, which include adds: outcomes, grading, sections (how sections " +
+  "differ, textbooks), expectations, topics, catalog_text, schedule (one " +
+  "section's printed schedule), capture (curriculum capture notes), other, " +
+  "or all. " +
   REVIEW_FIELDS_NOTE;
 
 // ---------------------------------------------------------------------------
@@ -1344,6 +1352,13 @@ export function makeGetCourseDetails(
             description:
               "course_code only: limit prerequisite_for to one subject, e.g. 'GC'.",
           },
+          include: {
+            type: "array",
+            items: { type: "string", enum: [...PROFILE_PARTS, "all"] },
+            description:
+              "course_code only: profile parts to add beyond basis and " +
+              "summary (see profile.more), or ['all'].",
+          },
         },
       },
     },
@@ -1366,6 +1381,15 @@ export function makeGetCourseDetails(
       // consumes term, and the schema says as much ("Only used with crn").
       // Resolving it unconditionally meant a course_code-only lookup could
       // fail on a term/snapshot error it promised immunity from.
+      const include = strArrOrUndef(args.include) ?? [];
+      const unknownPart = include.find(
+        (p) => p !== "all" && !(PROFILE_PARTS as readonly string[]).includes(p),
+      );
+      if (unknownPart)
+        return err(
+          `Unknown include "${unknownPart}". Parts: ${PROFILE_PARTS.join(", ")}, or all.`,
+        );
+
       if (courseCode) {
         try {
           const c = await getCourse(courseCode);
@@ -1413,6 +1437,9 @@ export function makeGetCourseDetails(
             chain: args.include_chain === true,
             subject: strOrUndef(args.dependents_subject),
           });
+          // Absent means no profile is filed for this course.
+          const profile = courseProfile(courseCode, include);
+          if (profile) body.profile = profile;
           return okJson(body);
         } catch (e) {
           return err(

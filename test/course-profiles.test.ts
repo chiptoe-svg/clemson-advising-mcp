@@ -1,0 +1,238 @@
+// Course profiles (Chip, 2026-12-02): a syllabus-derived .md per course,
+// ingested whole and served in parts. Synthetic profiles only: real ones are
+// internal and stay in state/.
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import {
+  courseProfile,
+  ingestCourseProfiles,
+  parseCourseProfile,
+} from "../src/course-profiles.ts";
+
+const PROFILE = `# ZZZ 3010: Test Course
+
+Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.
+
+## A. Best guess
+
+### What the course is
+
+A made-up course for tests.
+
+### Likely outcomes
+
+1. **Explaining things.** Dimension: Understand.
+
+### How it is taught and graded
+
+Exams mostly.
+
+### Where sections differ
+
+- Section 001 uses exams only.
+
+### What students are expected to bring
+
+A calculator.
+
+## B. Capture focus
+
+### Work to collect
+
+| Outcome | Work |
+| --- | --- |
+| Explaining | Test 1 |
+
+### Questions for the instructor
+
+1. Why?
+
+## C. Supporting detail
+
+### Course description
+
+> Official words.
+
+### Sources
+
+| Sections | Text |
+| --- | --- |
+| 001 | A |
+
+### Objectives
+
+- One objective.
+
+### Topics
+
+Topic list.
+
+### Graded work
+
+Exams 100%.
+
+### A heading nobody planned
+
+Still kept.
+
+### Appendix: Fall 2026 section 001
+
+\`\`\`text
+Mon 8/24 Chapter 1
+\`\`\`
+`;
+
+test("a profile splits into parts by heading keyword", () => {
+  const p = parseCourseProfile(PROFILE);
+  assert.equal(p.code, "ZZZ 3010");
+  assert.equal(p.title, "Test Course");
+  assert.equal(
+    p.basis,
+    "Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.",
+  );
+  assert.equal(p.parts.summary, "A made-up course for tests.");
+  assert.match(
+    p.parts.grading!,
+    /### How it is taught and graded\n\nExams mostly\./,
+  );
+  assert.match(p.parts.grading!, /### Graded work\n\nExams 100%\./);
+  assert.match(p.parts.sections!, /### Sources/);
+  assert.match(
+    p.parts.capture!,
+    /### Work to collect[\s\S]*### Questions for the instructor/,
+  );
+  assert.match(p.parts.catalog_text!, /Official words/);
+  assert.match(p.parts.schedule!, /Mon 8\/24 Chapter 1/);
+  assert.match(p.parts.topics!, /### Objectives[\s\S]*### Topics/);
+});
+
+test("a heading no part claims is kept, under other", () => {
+  const p = parseCourseProfile(PROFILE);
+  assert.match(p.parts.other!, /### A heading nobody planned\n\nStill kept\./);
+});
+
+const dirs = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cprof-"));
+  const src = path.join(root, "src");
+  const dest = path.join(root, "dest");
+  fs.mkdirSync(src);
+  return { src, dest };
+};
+const OLD = Date.now() - 10 * 60 * 1000;
+const put = (dir: string, name: string, body: string, mtime = OLD) => {
+  const f = path.join(dir, name);
+  fs.writeFileSync(f, body);
+  fs.utimesSync(f, mtime / 1000, mtime / 1000);
+};
+
+test("ingest takes only files named by course code, for catalog courses", () => {
+  const { src, dest } = dirs();
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  put(src, "collection-notes.md", "# notes");
+  put(
+    src,
+    "QQQ-1000-representative-syllabus.md",
+    PROFILE.replace("ZZZ 3010", "QQQ 1000"),
+  );
+  put(src, "ZZZ-4000-representative-syllabus.md", PROFILE); // title says 3010
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(["ZZZ 3010", "ZZZ 4000"]),
+  });
+  assert.deepEqual(r.filed, ["ZZZ 3010"]);
+  assert.deepEqual(r.ignored, ["collection-notes.md"]);
+  assert.equal(r.rejected.length, 2);
+  assert.match(r.rejected.join("\n"), /QQQ 1000.*not in the catalog/);
+  assert.match(r.rejected.join("\n"), /ZZZ-4000.*title names ZZZ 3010/);
+  assert.equal(
+    fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"),
+    PROFILE,
+  );
+});
+
+test("ingest leaves a file still being written for the next run", () => {
+  const { src, dest } = dirs();
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE, Date.now());
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(["ZZZ 3010"]),
+  });
+  assert.deepEqual(r.filed, []);
+  assert.deepEqual(r.waiting, ["ZZZ-3010-representative-syllabus.md"]);
+});
+
+test("a changed profile replaces the old one, which is archived; an unchanged one is skipped", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["ZZZ 3010"]);
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  const again = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(again.unchanged, ["ZZZ 3010"]);
+
+  const v2 = PROFILE.replace("A made-up course", "A revised course");
+  put(src, "ZZZ-3010-representative-syllabus.md", v2);
+  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(r.filed, ["ZZZ 3010"]);
+  assert.equal(fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"), v2);
+  const archived = fs.readdirSync(path.join(dest, "archive"));
+  assert.equal(archived.length, 1);
+  assert.equal(
+    fs.readFileSync(path.join(dest, "archive", archived[0]), "utf8"),
+    PROFILE,
+  );
+});
+
+test("served: basis and summary always, other parts on request", () => {
+  const { src, dest } = dirs();
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(["ZZZ 3010"]),
+  });
+
+  const plain = courseProfile("ZZZ 3010", [], dest)!;
+  assert.equal(
+    plain.basis,
+    "Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.",
+  );
+  assert.equal(plain.summary, "A made-up course for tests.");
+  assert.equal("grading" in plain, false);
+  assert.deepEqual(plain.more, [
+    "outcomes",
+    "grading",
+    "sections",
+    "expectations",
+    "topics",
+    "catalog_text",
+    "schedule",
+    "capture",
+    "other",
+  ]);
+
+  const some = courseProfile("zzz3010", ["grading", "schedule"], dest)!;
+  assert.match(some.grading!, /Exams mostly/);
+  assert.match(some.schedule!, /Chapter 1/);
+  assert.equal("capture" in some, false);
+  assert.deepEqual(some.more, [
+    "outcomes",
+    "sections",
+    "expectations",
+    "topics",
+    "catalog_text",
+    "capture",
+    "other",
+  ]);
+
+  const all = courseProfile("ZZZ 3010", ["all"], dest)!;
+  assert.ok(all.capture && all.other && all.outcomes);
+  assert.equal("more" in all, false);
+
+  assert.equal(courseProfile("ZZZ 9999", [], dest), null);
+});
