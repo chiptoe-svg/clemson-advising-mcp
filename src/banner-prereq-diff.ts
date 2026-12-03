@@ -153,10 +153,9 @@ export function compareCourse(input: {
       try {
         const a = coursesOnly(parsePrereq(input.reviewed));
         const b = coursesOnly(read.expr);
-        coursesSame =
-          !!a &&
-          !!b &&
-          renderPrereq(normalize(a, old)) === renderPrereq(normalize(b, old));
+        const shown = (e: Expr | null) =>
+          e ? renderPrereq(normalize(e, old)) : "";
+        coursesSame = shown(a) === shown(b);
       } catch {
         // unreadable: counted as differing in courses
       }

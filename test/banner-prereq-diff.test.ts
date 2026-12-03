@@ -163,3 +163,20 @@ test("a reviewed rule naming other courses differs in courses", () => {
   });
   assert.equal(v.reviewed_detail, "courses");
 });
+
+test("test scores alone on both sides differ only in conditions", () => {
+  const v = cmp(
+    [
+      {
+        ...course("", ""),
+        subject: null,
+        number: null,
+        test: "SAT Math Max",
+        score: "680",
+        grade: null,
+      },
+    ],
+    { text: "SAT Math 680", parsed: [], reviewed: "[test:SAT Math>=680]" },
+  );
+  assert.equal(v.reviewed_detail, "conditions or same-term only");
+});
