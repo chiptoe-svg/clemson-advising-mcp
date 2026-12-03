@@ -27,6 +27,9 @@ export interface CourseComparison {
   banner_note?: string;
   /** The hand-reviewed rule against Banner's reading, when there is one. */
   reviewed?: "agrees" | "differs";
+  /** Where it differs: only in what Banner's table cannot show (standing,
+   *  major, consent, tests, same-term courses), or in the courses. */
+  reviewed_detail?: "conditions or same-term only" | "courses";
 }
 
 // "a C or better", "C or higher", "minimum grade of C", "grade of C"
@@ -71,6 +74,22 @@ function normalize(e: Expr, old: Set<string>): Expr {
   }
 }
 
+/** The rule with conditions (standing, major, consent, tests) dropped and
+ *  same-term marks cleared: what Banner's table can express. */
+function coursesOnly(e: Expr): Expr | null {
+  switch (e.t) {
+    case "course":
+      return { ...e, concurrent: false };
+    case "and":
+    case "or": {
+      const of = e.of.map(coursesOnly).filter((x): x is Expr => !!x);
+      return of.length === 0 ? null : of.length === 1 ? of[0] : { t: e.t, of };
+    }
+    default:
+      return null;
+  }
+}
+
 export function compareCourse(input: {
   /** Banner's rows; undefined when the course was not fetched. */
   banner: BannerPrereqRow[] | undefined;
@@ -95,9 +114,13 @@ export function compareCourse(input: {
   const codes = banner
     .filter((r) => r.subject && r.number)
     .map((r) => `${r.subject} ${r.number}`);
-  const old = new Set(codes.filter((c) => !known.has(c)));
-  const bannerCodes = new Set(codes.filter((c) => known.has(c)));
   const catalogCodes = new Set(input.parsed);
+  // An old alternate is a code neither the catalog nor its course list has
+  // (MTHS for MATH); one the catalog's own list names is compared.
+  const old = new Set(
+    codes.filter((c) => !known.has(c) && !catalogCodes.has(c)),
+  );
+  const bannerCodes = new Set(codes.filter((c) => !old.has(c)));
   const read = bannerRowsToExpr(banner);
   const out: CourseComparison = {
     ...base,
@@ -125,6 +148,22 @@ export function compareCourse(input: {
       // an unreadable reviewed rule cannot agree
     }
     out.reviewed = same ? "agrees" : "differs";
+    if (!same) {
+      let coursesSame = false;
+      try {
+        const a = coursesOnly(parsePrereq(input.reviewed));
+        const b = coursesOnly(read.expr);
+        coursesSame =
+          !!a &&
+          !!b &&
+          renderPrereq(normalize(a, old)) === renderPrereq(normalize(b, old));
+      } catch {
+        // unreadable: counted as differing in courses
+      }
+      out.reviewed_detail = coursesSame
+        ? "conditions or same-term only"
+        : "courses";
+    }
   }
 
   if (banner.length === 0)

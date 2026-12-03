@@ -85,7 +85,9 @@ for (const [v, n] of [...counts].sort((a, b) => b[1] - a[1]))
 const rev = report.filter((r) => r.reviewed);
 console.log(
   `  reviewed rules: ${rev.filter((r) => r.reviewed === "agrees").length} agree, ` +
-    `${rev.filter((r) => r.reviewed === "differs").length} differ`,
+    `${rev.filter((r) => r.reviewed === "differs").length} differ ` +
+    `(${rev.filter((r) => r.reviewed_detail === "courses").length} in courses, ` +
+    `${rev.filter((r) => r.reviewed_detail === "conditions or same-term only").length} only in conditions or same-term)`,
 );
 console.log(
   `  with old alternate codes: ${report.filter((r) => r.old_codes.length).length}; ` +

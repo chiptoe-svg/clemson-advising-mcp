@@ -130,3 +130,36 @@ test("a reviewed rule is compared with Banner's reading", () => {
     "differs",
   );
 });
+
+test("a course both name is not a difference, even if the catalog no longer lists it", () => {
+  // ANTH 4280: both name JUST 2880, which has no catalog entry of its own.
+  const v = cmp([course("ANTH", "2010"), course("JUST", "2880", "D", "Or")], {
+    text: "ANTH 2010 or JUST 2880",
+    parsed: ["ANTH 2010", "JUST 2880"],
+  });
+  assert.equal(v.verdict, "same");
+  assert.deepEqual(v.catalog_only, []);
+});
+
+test("a reviewed rule that differs only by conditions or same-term courses says so", () => {
+  // GC 3500: Banner's table has no major/consent conditions and no
+  // "may be taken in the same term" mark.
+  const rows = [course("GC", "1040"), course("COOP", "2010", "D", "And")];
+  const v = cmp(rows, {
+    text: "GC 1040",
+    parsed: ["GC 1040", "COOP 2010"],
+    reviewed: "GC 1040 & [major:Graphic Communications] & ~COOP 2010",
+  });
+  assert.equal(v.reviewed, "differs");
+  assert.equal(v.reviewed_detail, "conditions or same-term only");
+});
+
+test("a reviewed rule naming other courses differs in courses", () => {
+  const rows = [course("GC", "1010"), course("GC", "1020", "D", "And")];
+  const v = cmp(rows, {
+    text: "GC 1010 and GC 1020",
+    parsed: ["GC 1010", "GC 1020"],
+    reviewed: "GC 1010 & GC 1020 & GC 1050",
+  });
+  assert.equal(v.reviewed_detail, "courses");
+});

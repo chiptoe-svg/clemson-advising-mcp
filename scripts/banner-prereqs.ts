@@ -3,7 +3,11 @@
 // or not. Stored beside the catalog's wording, never in place of it, in
 // state/registrar/banner-prereqs.db.
 //
-//   npx tsx scripts/banner-prereqs.ts 202701 [--delay-ms 4000]
+//   npx tsx scripts/banner-prereqs.ts 202701 [--delay-ms 4000] [--skip "WCIN 4720"]
+//
+// --skip (repeatable) leaves out a course Banner fails on by itself (WCIN
+// 4720 answers HTTP 500 while others answer 200, 2026-12-02), so a resume
+// can get past it.
 //
 // SLOW BY DESIGN: Banner shuts out clients that send too many requests
 // (Chip, 2026-10-30). One request at a time, --delay-ms apart (default 4 s,
@@ -32,12 +36,20 @@ if (!(delayMs >= 1000)) {
   process.exit(2);
 }
 
+const skip = new Set(
+  process.argv.flatMap((a, i) =>
+    process.argv[i - 1] === "--skip" ? [a.toUpperCase()] : [],
+  ),
+);
+
 const cat = new Database(CATALOG_DB, { readonly: true });
 const courses = (
   cat
     .prepare("SELECT code FROM course WHERE status = 'active' ORDER BY code")
     .all() as { code: string }[]
-).map((r) => r.code);
+)
+  .map((r) => r.code)
+  .filter((c) => !skip.has(c));
 cat.close();
 
 const fetchOne = await openCourseCatalog(term);
