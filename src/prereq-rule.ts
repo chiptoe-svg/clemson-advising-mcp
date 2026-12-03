@@ -119,7 +119,7 @@ const DIFFERS: ReadonlySet<Verdict> = new Set<Verdict>([
   "grade differs",
 ]);
 
-/** Banner's rule shaped for serving: D (Banner's default) dropped, an Or
+/** Banner's rule shaped for serving: D, P and F minimums dropped, an Or
  *  branch through an old subject code dropped, same-term marks added. */
 function shape(e: Expr, old: Set<string>, conc: Set<string>): Expr {
   const viaOld = (x: Expr): boolean =>
@@ -134,7 +134,11 @@ function shape(e: Expr, old: Set<string>, conc: Set<string>): Expr {
         t: "course",
         code: e.code,
         concurrent: conc.has(e.code),
-        ...(e.minGrade && e.minGrade !== "D" ? { minGrade: e.minGrade } : {}),
+        // D is Banner's default; P (pass) and F (any attempt, ENT 4090) ask
+        // only for a completion. Only A-C is a minimum worth stating.
+        ...(e.minGrade && /^[A-C][+-]?$/.test(e.minGrade)
+          ? { minGrade: e.minGrade }
+          : {}),
       };
     case "and":
     case "or": {
@@ -244,9 +248,16 @@ function bannerRule(input: {
     notes.push(
       `A reviewer read the ${input.year} catalog as: ${describePrereq(reviewed)}.`,
     );
+  // Served only if it reads back: every surface parses it, unguarded.
+  const rendered = expr ? renderPrereq(expr) : null;
+  try {
+    if (rendered) parsePrereq(rendered);
+  } catch {
+    return null;
+  }
   return {
     code: input.code,
-    expr: expr ? renderPrereq(expr) : null,
+    expr: rendered,
     names: new Set(expr ? courseCodes(expr) : []),
     source: "banner",
     term: input.term,

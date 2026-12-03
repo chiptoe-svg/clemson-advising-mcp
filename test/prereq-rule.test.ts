@@ -528,3 +528,31 @@ test("a reviewer's reading is noted only where the catalog's wording is not", ()
   const r = prereqRules(db, { bannerDb }).get("MKT 3010")!;
   assert.equal(r.note, `2026-27 catalog: "${text}"`);
 });
+
+test("a pass (P) or F minimum is any completion, like D (PRTM 4250, ENT 4090)", () => {
+  const { db, bannerDb } = fixture({
+    courses: [
+      ["PRTM 2060", null, []],
+      ["PRTM 2070", null, []],
+      ["PRTM 4250", "PRTM 2060 and PRTM 2070", ["PRTM 2060", "PRTM 2070"]],
+    ],
+    banner: {
+      "PRTM 4250": [
+        [null, "PRTM", "2060", "P"],
+        ["And", "PRTM", "2070", "F"],
+      ],
+    },
+  });
+  assert.equal(
+    prereqRules(db, { bannerDb }).get("PRTM 4250")!.expr,
+    "PRTM 2060 & PRTM 2070",
+  );
+});
+
+test("a Banner rule that would not read back is not served; the catalog's stands", () => {
+  const { db, bannerDb } = fixture({
+    courses: [["MATH 1020", "A placement score", []]],
+    banner: { "MATH 1020": [[null, null, null, null, 0, 0, "Odd] Test", "1"]] },
+  });
+  assert.equal(prereqRules(db, { bannerDb }).get("MATH 1020"), undefined);
+});
