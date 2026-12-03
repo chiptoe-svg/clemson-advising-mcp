@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
+import fs from "node:fs";
 
 import Database from "better-sqlite3";
 
@@ -37,8 +38,33 @@ test("the flat code list DOES contradict published plans (the check has teeth)",
 });
 
 test("the reviewed expressions contradict no published plan", () => {
+  process.env.BANNER_PREREQS_DB = "off";
   const v = programYears.flatMap(({ year, program }) =>
     planOrderViolations(loadGraphInputs(db, year, program), "parsed"),
   );
   assert.deepEqual(v, []);
 });
+
+// Banner's rules as served (src/prereq-rule.ts) must pass the same witness.
+// This is the check that caught 120 same-term allowances kept only in the
+// description (GC 1050 with GC 1020, review 2026-12-03). It needs the real
+// capture, which lives in state/ and is never committed.
+const capture = path.resolve(
+  import.meta.dirname,
+  "../state/registrar/banner-prereqs.db",
+);
+test(
+  "Banner's rules as served contradict no published plan",
+  { skip: !fs.existsSync(capture) && "no Banner capture in state/registrar" },
+  () => {
+    process.env.BANNER_PREREQS_DB = capture;
+    try {
+      const v = programYears.flatMap(({ year, program }) =>
+        planOrderViolations(loadGraphInputs(db, year, program), "parsed"),
+      );
+      assert.deepEqual(v, []);
+    } finally {
+      process.env.BANNER_PREREQS_DB = "off";
+    }
+  },
+);

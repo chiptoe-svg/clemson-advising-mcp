@@ -43,11 +43,7 @@ import {
 export { findCoreqs, type CoreqCourse } from "./gc-coreqs.js";
 import { findCoreqs } from "./gc-coreqs.js";
 import { prerequisiteFor } from "../course-dependents.js";
-import {
-  REVIEW_FIELDS_NOTE,
-  reviewFields,
-  reviewedRules,
-} from "../reviewed-prereq.js";
+import { RULE_FIELDS_NOTE, prereqRules, ruleFields } from "../prereq-rule.js";
 
 export const catalogYears: McpToolDefinition = {
   operation: "clemson.gc_catalog_years",
@@ -793,7 +789,8 @@ export const getCourse: McpToolDefinition = {
     name: "get-course",
     description:
       "Look up ONE course's catalog entry — title, credits, catalog " +
-      "description, its prerequisite (prereq_text), its corequisites, and " +
+      "description, its prerequisite (prereq_rule, else prereq_text), its " +
+      "corequisites, and " +
       "prerequisite_for: the courses whose prerequisite names this one " +
       '("what is GC 3460 a prerequisite for?"), each with its own wording to ' +
       'quote — by its exact code ("GC 4061", case- and ' +
@@ -802,7 +799,7 @@ export const getCourse: McpToolDefinition = {
       "for seats or instructors use search-classes. To find where a course " +
       "appears in a program's " +
       "requirements, use find-course-in-program. " +
-      REVIEW_FIELDS_NOTE +
+      RULE_FIELDS_NOTE +
       " Read-only, no login.",
     inputSchema: {
       type: "object" as const,
@@ -850,10 +847,33 @@ export const getCourse: McpToolDefinition = {
         title: { type: ["string", "null"] },
         credits: { type: ["string", "null"] },
         description: { type: ["string", "null"] },
+        prereq_rule: {
+          type: "string",
+          description:
+            "The prerequisite to follow — Banner's for the current term, with " +
+            'the catalog\'s same-term allowance and conditions; "None" when ' +
+            "it has none. When present, prereq_text is absent.",
+        },
+        prereq_source: {
+          type: "string",
+          description:
+            'Where prereq_rule comes from, e.g. "Banner, Spring 2027".',
+        },
+        prereq_differs: {
+          type: "boolean",
+          description: "True when the catalog's wording says something else.",
+        },
+        prereq_note: {
+          type: "string",
+          description:
+            "What the catalog says instead. Do not raise it unprompted; say it " +
+            "if the student asks or disputes the rule.",
+        },
         prereq_text: {
           type: ["string", "null"],
           description:
-            "The catalog's prerequisite wording, verbatim; null when none.",
+            "The catalog's prerequisite wording, verbatim; null when none. " +
+            "Absent when prereq_rule is served.",
         },
         review_note: {
           type: "string",
@@ -915,7 +935,7 @@ export const getCourse: McpToolDefinition = {
           description: row.description,
           ...repeatRule(row.description),
           prereq_text: prereq?.prereq_text?.trim() || null,
-          ...reviewFields(reviewedRules(db), code),
+          ...ruleFields(prereqRules(db), code),
           ...(coreqs.length > 0 ? { coreqs } : {}),
           prerequisite_for: prerequisiteFor(db, code, {
             chain: args.include_chain === true,

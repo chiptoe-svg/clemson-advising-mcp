@@ -524,6 +524,45 @@ async function postDetail(
   return r.ok ? await r.text() : "";
 }
 
+/**
+ * A Browse Course Catalog session bound to `term`, and a fetcher for one
+ * course's prerequisites table on it (2026-12-02). Courses need not be
+ * offered that term. Null when the session cannot be opened. A non-200 is
+ * thrown, so a capture stops on it.
+ */
+export async function openCourseCatalog(
+  term: string,
+): Promise<((subject: string, number: string) => Promise<string>) | null> {
+  const jar = new CookieJar();
+  const r1 = await bannerFetch(`${SSB}/courseSearch/courseSearch`, {
+    redirect: "manual",
+  });
+  jar.capture(r1);
+  const r2 = await bannerFetch(`${SSB}/term/search?mode=courseSearch`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Cookie: jar.header(),
+    },
+    body: `term=${encodeURIComponent(term)}`,
+    redirect: "manual",
+  });
+  jar.capture(r2);
+  if (r2.status >= 400) return null;
+  return async (subject, number) => {
+    const r = await bannerFetch(`${SSB}/courseSearchResults/getPrerequisites`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: jar.header(),
+      },
+      body: `term=${encodeURIComponent(term)}&subjectCode=${encodeURIComponent(subject)}&courseNumber=${encodeURIComponent(number)}`,
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.text();
+  };
+}
+
 function bookstoreUrl(html: string): string | null {
   // Prefer the populated link over the "{0}" template the page also emits.
   const hrefs = [...html.matchAll(/href="([^"]+)"/gi)].map((m) => m[1]);

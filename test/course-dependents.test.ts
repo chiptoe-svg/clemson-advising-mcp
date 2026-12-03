@@ -7,6 +7,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+// These pin the catalog / reviewed-rule behaviour; Banner's rule has its own
+// tests (prereq-rule*.test.ts). Read at call time, so this holds however the
+// file is run, even from a checkout whose state/ holds a capture.
+process.env.BANNER_PREREQS_DB = "off";
+
 import Database from "better-sqlite3";
 
 import { prerequisiteFor } from "../src/course-dependents.ts";

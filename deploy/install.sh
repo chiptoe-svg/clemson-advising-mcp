@@ -15,7 +15,7 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 AGENTS="$HOME/Library/LaunchAgents"
-LABELS=(edu.clemson.advising-mcp.schedule edu.clemson.advising-mcp.catalog edu.clemson.advising-mcp.refresh edu.clemson.advising-mcp.container-bridge)
+LABELS=(edu.clemson.advising-mcp.schedule edu.clemson.advising-mcp.catalog edu.clemson.advising-mcp.refresh edu.clemson.advising-mcp.container-bridge edu.clemson.advising-mcp.course-profiles)
 MODE="${1:-install}"
 case "$MODE" in
   install|--check|--uninstall) ;;

@@ -38,6 +38,7 @@ import {
   type Expr,
   type Tri,
 } from "./prereq-expr.js";
+import { prereqRules, type PrereqRule } from "./prereq-rule.js";
 
 type Db = Parameters<typeof getProgramPlan>[0];
 
@@ -54,6 +55,10 @@ export interface CourseFacts {
   /** prereq_expression.note — the reviewer's note (judgment call or a
    *  correction to the catalog wording); shown to the reader. */
   note: string | null;
+  /** expr is Banner's current-term rule (prereqRules): used as it is, with
+   *  no catalog-text staleness check; note is then the catalog's differing
+   *  wording. */
+  banner?: true;
   missing?: true;
 }
 
@@ -103,6 +108,8 @@ export interface GraphCourse {
   standing_floor?: string;
   /** The reviewer's note on this rule; prereq_text is shown alongside. */
   review_note?: string;
+  /** Banner's rule only: what the catalog says instead, where it differs. */
+  prereq_note?: string;
   required_by: number;
   one_way_into: number;
   status?: CourseStatus;
@@ -159,6 +166,18 @@ const GRADE_RANK: Record<string, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 const sha256 = (s: string) =>
   crypto.createHash("sha256").update(s, "utf8").digest("hex");
 
+/** Banner's rule in place of the reviewed one, where Banner has one. */
+function bannerFacts(rule: PrereqRule | undefined): Partial<CourseFacts> {
+  return rule?.source === "banner"
+    ? {
+        expr: rule.expr,
+        exprHash: null,
+        note: rule.differs ? (rule.note ?? null) : null,
+        banner: true,
+      }
+    : {};
+}
+
 /** The usable expression for a course, or its parse state when there is none. */
 function usable(f: CourseFacts | undefined): {
   expr: Expr | null;
@@ -167,6 +186,11 @@ function usable(f: CourseFacts | undefined): {
   if (!f) return { expr: null, parse: "none" };
   // A course with no catalog row: its rule cannot be read (review finding 4).
   if (f.missing) return { expr: null, parse: "unparsed" };
+  if (f.banner) {
+    if (!f.expr) return { expr: null, parse: "none" };
+    const e = parsePrereq(f.expr);
+    return { expr: e, parse: isComplete(e) ? "complete" : "partial" };
+  }
   // Blank catalog text: "no prerequisite" ONLY if nothing was ever reviewed.
   // A reviewed rule whose text went blank (a scrape failure) is stale
   // (review finding 5).
@@ -207,6 +231,7 @@ export function loadGraphInputs(
   const plan = getProgramPlan(db, year, program);
   const registrar = getRegistrarRequirements(db, year, program);
   const courses = new Map<string, CourseFacts>();
+  const rules = prereqRules(db);
   const get = db.prepare(
     `SELECT c.code, c.title, c.prereq_text, c.prereq_parsed, c.coreq_parsed,
             p.expr, p.source_text_hash, p.note
@@ -246,6 +271,7 @@ export function loadGraphInputs(
               ? (JSON.parse(r.coreq_parsed) as string[])
               : [],
             note: r.note,
+            ...bannerFacts(rules.get(code)),
           }
         : {
             code,
@@ -563,7 +589,9 @@ export function buildProgramGraph(
     // "confirm" flags (review finding 9). Notes that only record how the rule
     // was read stay internal — they repeated on every same-term rule.
     const shownNote =
-      f.note && /correction|confirm/i.test(f.note) ? f.note : undefined;
+      !f.banner && f.note && /correction|confirm/i.test(f.note)
+        ? f.note
+        : undefined;
     const node: GraphCourse = {
       code,
       title: f.title,
@@ -572,13 +600,16 @@ export function buildProgramGraph(
       requirements: reqNamesOf.get(code) ?? [],
       prereq: expr ? renderPrereq(expr) : null,
       parse,
-      ...(parse === "partial" ||
-      parse === "unparsed" ||
-      parse === "stale" ||
-      shownNote
+      // Banner's rule is shown alone; the catalog wording only as its note.
+      ...(!f.banner &&
+      (parse === "partial" ||
+        parse === "unparsed" ||
+        parse === "stale" ||
+        shownNote)
         ? { prereq_text: f.prereqText ?? "" }
         : {}),
       ...(shownNote ? { review_note: shownNote } : {}),
+      ...(f.banner && f.note ? { prereq_note: f.note } : {}),
       ...(f.coreqs.length ? { coreqs: f.coreqs } : {}),
       min_prior_terms: chain.get(code) ?? 0,
       ...(floorOf(code) ? { standing_floor: floorOf(code) } : {}),

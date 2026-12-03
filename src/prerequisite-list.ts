@@ -3,11 +3,12 @@
 // codes its prerequisite names. Written for the admin enrollment forecast,
 // which finds feeder courses from history (Cob_advisor, 2026-10-31).
 //
-// Same precedence as every other prerequisite surface: a hand-reviewed rule
-// still valid against its catalog text (reviewedRules) wins over the
-// catalog's flat code list. Only a reviewed rule can say "concurrent" or name
-// a condition; the flat list says a course is NAMED, not how, so a text-source
-// entry carries its wording verbatim and makes no concurrent claim. A course
+// Same precedence as every other prerequisite surface (prereqRules):
+// Banner's current-term rule, else a hand-reviewed rule still valid against
+// its catalog text, else the catalog's flat code list. Only those rules can
+// say "concurrent" or name a condition; the flat list says a course is NAMED,
+// not how, so a text-source entry carries its wording verbatim and makes no
+// concurrent claim. A course
 // whose wording names no course code is listed in `unparsed` — never read as
 // having no prerequisite.
 
@@ -15,7 +16,7 @@ import type Database from "better-sqlite3";
 
 import { normalizeCourseCode } from "./catalog-read.js";
 import { parsePrereq, type Expr } from "./prereq-expr.js";
-import { reviewedRules } from "./reviewed-prereq.js";
+import { prereqRules } from "./prereq-rule.js";
 
 export interface PrerequisiteEntry {
   course: string;
@@ -31,7 +32,9 @@ export interface PrerequisiteEntry {
   review_note?: string;
   /** "text" only: the catalog wording, verbatim. */
   prereq_text?: string;
-  source: "expression" | "text" | "none";
+  source: "banner" | "expression" | "text" | "none";
+  /** "banner" only: the catalog's differing wording. */
+  prereq_note?: string;
 }
 
 export interface PrerequisiteList {
@@ -42,7 +45,11 @@ export interface PrerequisiteList {
 }
 
 export const PREREQUISITE_BASIS =
-  "source 'expression' is a hand-reviewed rule: prerequisites must come " +
+  "source 'banner' is Banner's rule for the current term, the one to " +
+  "follow, with the catalog's same-term allowance and conditions " +
+  "(prereq_note: what the catalog says instead, where it differs); no " +
+  "rule means none. source 'expression' is a hand-reviewed rule. For " +
+  "both, prerequisites must come " +
   "first, concurrent may be taken the same term, rule keeps the and/or " +
   "structure. source 'text' is the catalog's own list of codes its wording " +
   "names — it may be required, one of several options, or allowed in the " +
@@ -96,21 +103,28 @@ export function listPrerequisites(
         ORDER BY code`,
     )
     .all(...params) as Row[];
-  const rules = reviewedRules(db);
+  const rules = prereqRules(db);
   const unparsed: string[] = [];
   const courses = rows.map((r): PrerequisiteEntry => {
     const rule = rules.get(r.code);
     if (rule) {
-      const { before, same, other } = split(parsePrereq(rule.expr));
+      const { before, same, other } = rule.expr
+        ? split(parsePrereq(rule.expr))
+        : { before: [], same: [], other: [] };
+      const banner = rule.source === "banner";
       return {
         course: r.code,
         title: r.title,
         prerequisites: before,
         ...(same.length ? { concurrent: same } : {}),
         ...(other.length ? { other } : {}),
-        rule: rule.expr,
-        ...(rule.note ? { review_note: rule.note } : {}),
-        source: "expression",
+        ...(rule.expr ? { rule: rule.expr } : {}),
+        ...(rule.note
+          ? banner
+            ? { prereq_note: rule.note }
+            : { review_note: rule.note }
+          : {}),
+        source: banner ? "banner" : "expression",
       };
     }
     const text = r.prereq_text?.trim();

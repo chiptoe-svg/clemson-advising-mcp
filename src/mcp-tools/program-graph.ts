@@ -287,7 +287,10 @@ export const programGraph: McpToolDefinition = {
       "The degree as a GRAPH for one program and catalog year, in ONE call: " +
       "every requirement (from Degree Works when imported, else the catalog " +
       "plan's slots and choices), every planned course with its term, its " +
-      "prerequisite rule as a structured expression, how many terms must come " +
+      "prerequisite rule as a structured expression (Banner's rule for the " +
+      "current term where Banner has one — the rule to follow; prereq_note, " +
+      "when present, is what the catalog says instead: say it only if asked " +
+      "or disputed), how many terms must come " +
       "before it (min_prior_terms, a lower bound from the prerequisite chain), " +
       "standing_floor (the first term in THIS plan that meets a class-standing " +
       "rule), review_note (a reviewer's note or correction to the catalog " +

@@ -1,0 +1,226 @@
+// Course profiles (Chip, 2026-12-02): a syllabus-derived best guess per
+// course — what it is, outcomes, grading, how sections differ, a printed
+// schedule, what to capture next. Chip supplies them as .md files; each is
+// kept whole in state/course-profiles/ and served in parts, so a caller asks
+// only for what it needs. Internal Clemson only: never committed (the repo is
+// public), synthetic fixtures in tests.
+import fs from "node:fs";
+import path from "node:path";
+
+import { STATE_DIR } from "./config-mcp.js";
+
+export const COURSE_PROFILES_DIR = path.join(STATE_DIR, "course-profiles");
+
+/** The parts a caller can ask for, in the order they are offered. */
+export const PROFILE_PARTS = [
+  "outcomes",
+  "grading",
+  "sections",
+  "expectations",
+  "topics",
+  "catalog_text",
+  "schedule",
+  "capture",
+  "other",
+] as const;
+export type ProfilePart = (typeof PROFILE_PARTS)[number];
+
+// Headings vary between profiles ("Official catalog text" / "Course
+// description", "Appendix: most detailed section" / "Appendix: Fall 2026
+// section 001"), so a part claims a heading by keyword.
+const CLAIMS: [RegExp, ProfilePart | "summary"][] = [
+  [/what the course is/, "summary"],
+  [/outcome/, "outcomes"],
+  [/taught and graded|graded work|ungraded/, "grading"],
+  [/sections differ|^sources/, "sections"],
+  [/expected to bring/, "expectations"],
+  [/^objectives|^topics/, "topics"],
+  [/catalog text|course description/, "catalog_text"],
+  [/^appendix/, "schedule"],
+  [
+    /work to collect|questions for the instructor|best section|cannot be settled/,
+    "capture",
+  ],
+];
+const partOf = (heading: string) =>
+  CLAIMS.find(([re]) => re.test(heading.toLowerCase()))?.[1] ?? "other";
+
+export interface ParsedProfile {
+  code: string;
+  title: string;
+  parts: Partial<Record<ProfilePart | "summary", string>>;
+}
+
+/** Normalize "mkt3010" / "MKT 3010" to "MKT 3010"; null if not a code. */
+function courseCode(s: string): string | null {
+  const m = /^\s*([A-Za-z]{2,5})[\s-]*(\d{4}[A-Za-z]?)\s*$/.exec(s);
+  return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null;
+}
+
+export function parseCourseProfile(md: string): ParsedProfile {
+  const lines = md.split("\n");
+  const h1 = /^# (.+?)(?::\s*(.*))?$/.exec(
+    lines.find((l) => l.startsWith("# ")) ?? "",
+  );
+  const code = courseCode(h1?.[1] ?? "") ?? "";
+  const title = h1?.[2]?.trim() ?? "";
+  const parts: ParsedProfile["parts"] = {};
+  let current: {
+    part: ProfilePart | "summary";
+    heading: string;
+    body: string[];
+  } | null = null;
+  const flush = () => {
+    if (!current) return;
+    const body = current.body.join("\n").trim();
+    // An empty section had nothing to fill it: leave it out.
+    if (!body) return;
+    const text =
+      current.part === "summary" ? body : `### ${current.heading}\n\n${body}`;
+    parts[current.part] = parts[current.part]
+      ? `${parts[current.part]}\n\n${text}`
+      : text;
+  };
+  let fenced = false;
+  for (const line of lines) {
+    if (line.startsWith("```")) fenced = !fenced;
+    if (!fenced && line.startsWith("### ")) {
+      flush();
+      const heading = line.slice(4).trim();
+      current = { part: partOf(heading), heading, body: [] };
+    } else if (!fenced && /^#{1,2} /.test(line)) {
+      flush();
+      current = null;
+    } else if (current) current.body.push(line);
+  }
+  flush();
+  return { code, title, parts };
+}
+
+const fileFor = (code: string) => `${code.replace(" ", "-")}.md`;
+
+/**
+ * Copy the profiles in `srcDir` named by course code
+ * ("MKT-3010-representative-syllabus.md") into `destDir` as "MKT-3010.md".
+ * Other files are ignored. A file touched in the last minute may still be
+ * being written and waits for the next run. A title that names a different
+ * course, or a course the catalog does not have, is rejected. A changed
+ * profile replaces the filed one, which moves to archive/ first.
+ */
+export function ingestCourseProfiles(opts: {
+  srcDir: string;
+  destDir: string;
+  known: Set<string>;
+  now?: number;
+}): {
+  filed: string[];
+  unchanged: string[];
+  waiting: string[];
+  ignored: string[];
+  rejected: string[];
+} {
+  const now = opts.now ?? Date.now();
+  const out = {
+    filed: [] as string[],
+    unchanged: [] as string[],
+    waiting: [] as string[],
+    ignored: [] as string[],
+    rejected: [] as string[],
+  };
+  fs.mkdirSync(opts.destDir, { recursive: true });
+  for (const name of fs.readdirSync(opts.srcDir).sort()) {
+    const m = /^([A-Z]{2,5})-(\d{4}[A-Z]?)-.*\.md$/.exec(name);
+    if (!m) {
+      out.ignored.push(name);
+      continue;
+    }
+    const src = path.join(opts.srcDir, name);
+    if (now - fs.statSync(src).mtimeMs < 60_000) {
+      out.waiting.push(name);
+      continue;
+    }
+    const code = `${m[1]} ${m[2]}`;
+    const md = fs.readFileSync(src, "utf8");
+    const titled = parseCourseProfile(md).code;
+    if (titled !== code) {
+      out.rejected.push(`${name}: title names ${titled || "no course"}`);
+      continue;
+    }
+    if (!opts.known.has(code)) {
+      out.rejected.push(`${name}: ${code} is not in the catalog`);
+      continue;
+    }
+    const dest = path.join(opts.destDir, fileFor(code));
+    if (fs.existsSync(dest)) {
+      if (fs.readFileSync(dest, "utf8") === md) {
+        out.unchanged.push(code);
+        continue;
+      }
+      const archive = path.join(opts.destDir, "archive");
+      fs.mkdirSync(archive, { recursive: true });
+      const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
+      fs.renameSync(
+        dest,
+        path.join(archive, `${fileFor(code).slice(0, -3)}.${stamp}.md`),
+      );
+    }
+    // Written beside the target and renamed, so a reader never sees half a file.
+    fs.writeFileSync(`${dest}.tmp`, md);
+    fs.renameSync(`${dest}.tmp`, dest);
+    out.filed.push(code);
+  }
+  return out;
+}
+
+/** Template leftovers stripped from what is served (Chip, 2026-12-02: "a
+ *  representative syllabus of the class without garbage in it"). Exact
+ *  patterns only, so the course content itself is never reworded. */
+function stripLeftovers(text: string): string {
+  return text
+    .split("\n")
+    .filter((l) => !/lorem ipsum/i.test(l))
+    .join("\n")
+    .replace(/\s*\[insert[^\]]*\]/gi, "")
+    .replace(/\{\{[^}]*\}\}/g, "")
+    .replace(/\bTODO\b:?\s*/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([.,;:])/g, "$1");
+}
+
+export type ServedProfile = {
+  summary: string | null;
+  /** Parts this profile has that were not asked for. */
+  more?: ProfilePart[];
+} & Partial<Record<ProfilePart, string>>;
+
+/** A course's profile: its summary always, `include` parts on request
+ *  ("all" for every part). Null when no profile is filed. */
+export function courseProfile(
+  course: string,
+  include: readonly string[],
+  dir = COURSE_PROFILES_DIR,
+): ServedProfile | null {
+  const code = courseCode(course);
+  if (!code) return null;
+  let md: string;
+  try {
+    md = fs.readFileSync(path.join(dir, fileFor(code)), "utf8");
+  } catch {
+    return null;
+  }
+  const { parts } = parseCourseProfile(md);
+  const all = include.includes("all");
+  const out: ServedProfile = {
+    summary: parts.summary ? stripLeftovers(parts.summary) : null,
+  };
+  const more: ProfilePart[] = [];
+  for (const p of PROFILE_PARTS) {
+    if (!parts[p]) continue;
+    // The printed schedule is served as printed.
+    if (all || include.includes(p))
+      out[p] = p === "schedule" ? parts[p] : stripLeftovers(parts[p]!);
+    else more.push(p);
+  }
+  if (more.length) out.more = more;
+  return out;
+}
