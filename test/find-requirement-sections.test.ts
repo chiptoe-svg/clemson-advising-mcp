@@ -496,7 +496,7 @@ const EXPECTED_DESCRIPTION =
   "e student asks. R" +
   "equires requirement — a catalog slot name, or any Degree Works require" +
   "ment of the program by name or id (e.g. 'Arts and Humanities (Literatu" +
-  "re)', 'Global Challenges'): then the sections listed are those whose c" +
+  "re)', 'Global Challenges'; loose names like 'specialty area' work): then the sections listed are those whose c" +
   "ourse CAN count by the registrar's rule, gen-ed tags from Banner, with" +
   " maybe_count for courses the data cannot decide; an unknown name retur" +
   "ns both lists — and program, which has no default. Optional: catalog_y" +
@@ -1060,4 +1060,13 @@ test("when nothing is offered the answer still lists the courses not offered", a
   });
   assert.deepEqual(out.sections, []);
   assert.deepEqual(out.courses_not_offered, ["ZZZ 1000"]);
+});
+
+test("a loose slot name finds the slot and the answer names it", async () => {
+  const out = await call({
+    ...BASE_ARGS,
+    requirement: "the specialty-area box",
+  });
+  assert.equal(out.requirement, SLOT);
+  assert.ok(out.sections.length > 0);
 });

@@ -15,6 +15,7 @@ import {
 import { catalogRulesAsDw, getGcRequirementFacts } from "./gc-curriculum.js";
 import { sharePolicy, type Layer } from "./double-counting.js";
 import { GEN_ED_AREAS, genEdAreaOf } from "./gen-ed-areas.js";
+import { looseKey, wordsCover } from "./requirement-names.js";
 import {
   matchCourse,
   type CourseFacts,
@@ -25,17 +26,35 @@ const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** The rules a name means: an id; else rules, groups or subsets whose label
  *  equals the name; else whose label contains it. */
-function rulesNamed(rules: DwRule[], name: string): DwRule[] {
+export function rulesNamed(rules: DwRule[], name: string): DwRule[] {
   const n = key(name);
   const byId = rules.filter((r) => key(r.id) === n);
   if (byId.length) return byId;
-  const labels = (r: DwRule) =>
-    [r.label, r.dwLabel, r.parent?.label, r.group?.label]
-      .filter((x): x is string => !!x)
-      .map(key);
+  const raw = (r: DwRule) =>
+    [r.label, r.dwLabel, r.parent?.label, r.group?.label].filter(
+      (x): x is string => !!x,
+    );
+  const labels = (r: DwRule) => raw(r).map(key);
   const exact = rules.filter((r) => labels(r).includes(n));
   if (exact.length) return exact;
-  return rules.filter((r) => labels(r).some((l) => l.includes(n)));
+  const loose = looseKey(name);
+  const same = rules.filter((r) => raw(r).some((l) => looseKey(l) === loose));
+  if (same.length) return same;
+  // The name's words as a run inside the label's — never "literature"
+  // inside "Non-Literature".
+  const phrase = ` ${loose} `;
+  const contains = rules.filter((r) =>
+    raw(r).some((l) => ` ${looseKey(l)} `.includes(phrase)),
+  );
+  const fits = contains.length
+    ? contains
+    : rules.filter((r) => raw(r).some((l) => wordsCover(l, name)));
+  // A short name ("communication") that also fits a major course's label
+  // means the gen-ed requirement (2026-12-04).
+  const genEd = fits.filter((r) =>
+    raw(r).some((l) => /general education/i.test(l)),
+  );
+  return fits.length > 1 && genEd.length > 0 ? genEd : fits;
 }
 
 /** The label a set of matched rules answers to: their shared parent or

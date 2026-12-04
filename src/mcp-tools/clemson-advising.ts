@@ -35,6 +35,7 @@ import {
   type RegistrarLookup,
 } from "../registrar-sections.js";
 import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
+import { matchSlot } from "../requirement-names.js";
 import {
   CATALOG_YEAR_ARG_DESCRIPTION,
   NAME_ALIAS_DESCRIPTION,
@@ -320,7 +321,8 @@ export function makeFindRequirementSections(
         "it only if the student asks. " +
         "Requires requirement — a catalog slot name, or any Degree Works " +
         "requirement of the program by name or id (e.g. 'Arts and " +
-        "Humanities (Literature)', 'Global Challenges'): then the sections " +
+        "Humanities (Literature)', 'Global Challenges'; loose names like " +
+        "'specialty area' work): then the sections " +
         "listed are those whose course CAN count by the registrar's rule, " +
         "gen-ed tags from Banner, with maybe_count for courses the data " +
         "cannot decide; an unknown name returns both lists — and program, " +
@@ -476,7 +478,7 @@ export function makeFindRequirementSections(
       if ("error" in resolved) return err(resolved.error);
       const term = resolved.term;
 
-      const requirement =
+      let requirement =
         typeof args.requirement === "string" ? args.requirement.trim() : "";
       if (!requirement) {
         return err(
@@ -576,6 +578,22 @@ export function makeFindRequirementSections(
 
         if (subjects.length > 0) appliedConstraints.subjects = subjects;
         let rule = getRequirementRule(schedDb, programId, requirement);
+        // A loose slot name ("specialty area", "the specialty-area box")
+        // that fits exactly one of the program's slots (2026-12-04).
+        if (!rule) {
+          const slots = (
+            schedDb
+              .prepare(
+                "SELECT DISTINCT slot_type FROM requirement_rule_effective WHERE program_id = ?",
+              )
+              .all(programId) as { slot_type: string }[]
+          ).map((r) => r.slot_type);
+          const m = matchSlot(slots, requirement);
+          if (m && "slot" in m) {
+            rule = getRequirementRule(schedDb, programId, m.slot);
+            if (rule) requirement = m.slot;
+          }
+        }
         // Not a catalog slot: try the program's Degree Works requirements
         // (2026-12-02) — "Arts and Humanities (Literature)", an id, a group.
         let registrar:
