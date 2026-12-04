@@ -614,13 +614,10 @@ export function ruleFieldsFor(
 
 /** The meaning of the fields, for tool descriptions. */
 export const RULE_FIELDS_NOTE =
-  "prereq_rule is THE prerequisite to follow: Banner's rule for the current " +
-  "term (what Degree Works checks), with the catalog's same-term allowance " +
-  "and its standing/consent/major conditions. When it is present, give it as " +
-  "the prerequisite. prereq_differs/prereq_note mean the catalog's wording " +
-  "says something else: do not raise it unprompted, but if the student asks " +
-  "or disputes the rule, say what prereq_note says — a student may ask to " +
-  "be held to their own catalog. Without prereq_rule, prereq_text is the " +
-  "catalog wording, and review_note / reviewed_prereq, when present, are a " +
-  "reviewer's correction to it — the reviewed rule is the one to use; say " +
-  "the note to the student.";
+  "prereq_rule is THE prerequisite: state it plainly, without naming its " +
+  'source or term; "None" means none. Where it is present prereq_text and ' +
+  'prereq_parsed are left out — that is NOT "no prerequisites". ' +
+  "prereq_differs/prereq_note: the catalog words it differently; say so " +
+  "only if the student asks or disputes the rule. Without prereq_rule, " +
+  "prereq_text is the catalog wording; review_note / reviewed_prereq, when " +
+  "present, are a reviewer's correction — use that rule and say the note.";

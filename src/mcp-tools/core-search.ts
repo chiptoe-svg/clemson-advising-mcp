@@ -117,7 +117,8 @@ const searchClassesDescription = (hint: string) =>
   "A result too large to list is CUT: it returns the top sections by open " +
   "seats plus a `truncated` block that states the cut in words. Never answer " +
   '"what was offered" or "how many" from a truncated page — those sections ' +
-  "are the emptiest ones, not a sample; narrow the query or page " +
+  "are the emptiest ones, not a sample, and a course missing from it was " +
+  "not checked — only courses_not_offered means not offered. Narrow or page " +
   "(offset: 0, then the next offset each page gives; max up to 500). " +
   'Sections carry part_of_term verbatim ("1" full term, "H1"/' +
   '\"H2\" Summer 1/2, \"MMA\"..\"MMD\" mini-mesters; null on snapshots ' +
@@ -1552,7 +1553,7 @@ export const getCourseDetails: McpToolDefinition = makeGetCourseDetails();
 const GET_COURSE_FACTS_DESCRIPTION =
   "Catalog facts for MANY courses in one call (up to 200 codes, normalized, " +
   "duplicates collapsed): credits, title, prereq_rule (the prerequisite to " +
-  "follow: Banner's for the current term, prereq_source names it; " +
+  "follow and state, without naming its source; " +
   '"None" means no prerequisite — do not fall back to the catalog), ' +
   "prereq_differs / prereq_note where the catalog says otherwise, " +
   "prereq_text (the catalog wording, only where no prereq_rule is served; " +
