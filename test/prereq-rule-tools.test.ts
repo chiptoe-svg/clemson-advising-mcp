@@ -78,12 +78,14 @@ test("get-course-details serves Banner's rule alone", async () => {
   assert.equal(b.prereq_differs, undefined);
 });
 
-test("GC 2070: Banner's rule, the reviewer's GC 1050 only in the note", async () => {
+// The reviewer's GC 1050 is not noted: GC 1040 already requires it (Chip,
+// 2026-12-04; test/prereq-note-covered.test.ts).
+test("GC 2070: Banner's rule, and no note for the GC 1050 GC 1040 covers", async () => {
   const b = await body(getCourseDetails, { course_code: "GC 2070" });
   assert.doesNotMatch(b.prereq_rule, /GC 1050/);
   assert.match(b.prereq_rule, /Graphic Communications major/);
-  assert.equal(b.prereq_differs, true);
-  assert.match(b.prereq_note, /GC 1050/);
+  assert.equal(b.prereq_differs, undefined);
+  assert.equal(b.prereq_note, undefined);
   assert.equal(b.review_note, undefined);
 });
 
@@ -95,7 +97,7 @@ test("get-course-facts carries the structured rule", async () => {
 
 test("get-course and the reverse lookup follow Banner: GC 1050 no longer leads to GC 2070", async () => {
   const c = await body(getCourse, { course: "GC 2070" });
-  assert.equal(c.prereq_differs, true);
+  assert.doesNotMatch(c.prereq_rule, /GC 1050/);
   const dep = await body(getCourse, { course: "GC 1050" });
   const codes = (dep.prerequisite_for.dependents as { code: string }[]).map(
     (d) => d.code,

@@ -24,6 +24,7 @@ import {
   courseCodes,
   parsePrereq,
   renderPrereq,
+  requiredCodes,
   type Expr,
 } from "./prereq-expr.js";
 import { reviewedRules } from "./reviewed-prereq.js";
@@ -53,6 +54,10 @@ export interface PrereqRule {
   /** For a reader: the catalog's differing wording, or a reviewer's
    *  correction or judgment call. */
   note?: string;
+  /** Banner only, with a reviewer's note: the courses the reviewed rule
+   *  requires that Banner's does not. buildRules drops the note when an
+   *  earlier prerequisite already requires every one of them. */
+  reviewedExtra?: string[];
 }
 
 const CODE = /\b[A-Z]{2,5} \d{4}[A-Z]?\b/;
@@ -335,10 +340,14 @@ function bannerRule(input: {
         : `${input.year} catalog: "${text}"`,
     );
   // A reviewer's reading only where the catalog's own words are not quoted.
-  if (cmp.reviewed_detail === "courses" && reviewed && !notes.length)
+  let reviewedExtra: string[] | undefined;
+  if (cmp.reviewed_detail === "courses" && reviewed && !notes.length) {
     notes.push(
       `A reviewer read the ${input.year} catalog as: ${describePrereq(reviewed)}.`,
     );
+    const has = new Set(expr ? courseCodes(expr) : []);
+    reviewedExtra = requiredCodes(reviewed).filter((c) => !has.has(c));
+  }
   // Served only if it reads back: every surface parses it, unguarded.
   const rendered = expr ? renderPrereq(expr) : null;
   try {
@@ -353,6 +362,7 @@ function bannerRule(input: {
     source: "banner",
     term: input.term,
     ...(notes.length ? { differs: true as const, note: notes.join(" ") } : {}),
+    ...(reviewedExtra?.length ? { reviewedExtra } : {}),
   };
 }
 
@@ -492,7 +502,56 @@ function buildRules(
     });
     if (rule) out.set(c.code, rule);
   }
+  dropCoveredNotes(out, courses);
   return out;
+}
+
+/** GC 2070's reviewer adds GC 1050, which GC 1040 — required by Banner too —
+ *  already requires (Chip, 2026-12-04): a note that says nothing a student
+ *  needs is dropped. A course's own requirements come from its rule, else
+ *  its catalog list when the wording has no OR. */
+function dropCoveredNotes(
+  rules: Map<string, PrereqRule>,
+  courses: {
+    code: string;
+    prereq_text: string | null;
+    prereq_parsed: string | null;
+  }[],
+): void {
+  const catalog = new Map(courses.map((c) => [c.code, c]));
+  const memo = new Map<string, Set<string>>();
+  const direct = (code: string): string[] => {
+    const r = rules.get(code);
+    if (r) return r.expr ? requiredCodes(parsePrereq(r.expr)) : [];
+    const c = catalog.get(code);
+    return c && !/\bor\b/i.test(c.prereq_text ?? "")
+      ? codeList(c.prereq_parsed)
+      : [];
+  };
+  const below = (code: string, seen: Set<string>): Set<string> => {
+    const done = memo.get(code);
+    if (done) return done;
+    const out = new Set<string>();
+    if (seen.has(code)) return out;
+    seen.add(code);
+    for (const d of direct(code)) {
+      out.add(d);
+      for (const x of below(d, seen)) out.add(x);
+    }
+    memo.set(code, out);
+    return out;
+  };
+  for (const r of rules.values()) {
+    if (!r.reviewedExtra) continue;
+    const covered = new Set<string>();
+    for (const c of r.expr ? requiredCodes(parsePrereq(r.expr)) : [])
+      for (const x of below(c, new Set([r.code]))) covered.add(x);
+    if (r.reviewedExtra.every((c) => covered.has(c))) {
+      delete r.differs;
+      delete r.note;
+    }
+    delete r.reviewedExtra;
+  }
 }
 
 const GROUP = (e: Expr): string =>
