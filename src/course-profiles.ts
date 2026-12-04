@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { STATE_DIR } from "./config-mcp.js";
+import { redactContacts } from "./course-profile-quality.js";
 
 export const COURSE_PROFILES_DIR = path.join(STATE_DIR, "course-profiles");
 
@@ -110,6 +111,10 @@ export const TOPIC_COURSES: ReadonlySet<string> = new Set([
   "GC 4990",
 ]);
 
+/** Courses that take no profile: an independent study is a different course
+ *  every term (Chip, 2026-12-04: GC 4510). */
+export const NO_PROFILE: ReadonlySet<string> = new Set(["GC 4510"]);
+
 const slug = (t: string) =>
   t
     .toLowerCase()
@@ -164,6 +169,8 @@ export function ingestCourseProfiles(opts: {
   waiting: string[];
   ignored: string[];
   rejected: string[];
+  /** Profiles that had emails or phone numbers removed before filing. */
+  redacted: string[];
 } {
   const now = opts.now ?? Date.now();
   const out = {
@@ -174,6 +181,7 @@ export function ingestCourseProfiles(opts: {
     waiting: [] as string[],
     ignored: [] as string[],
     rejected: [] as string[],
+    redacted: [] as string[],
   };
   fs.mkdirSync(opts.destDir, { recursive: true });
   // Moved only while it still holds what was filed, and never over a file
@@ -222,7 +230,9 @@ export function ingestCourseProfiles(opts: {
       continue;
     }
     const code = `${m[1]} ${m[2]}`;
-    const md = fs.readFileSync(src, "utf8");
+    const raw = fs.readFileSync(src, "utf8");
+    // Contact details never reach the advisor (Chip, 2026-12-04).
+    const { text: md, removed } = redactContacts(raw);
     const { code: titled, title } = parseCourseProfile(md);
     if (titled !== code) {
       out.rejected.push(`${name}: title names ${titled || "no course"}`);
@@ -230,6 +240,12 @@ export function ingestCourseProfiles(opts: {
     }
     if (!opts.known.has(code)) {
       out.rejected.push(`${name}: ${code} is not in the catalog`);
+      continue;
+    }
+    if (NO_PROFILE.has(code)) {
+      out.rejected.push(
+        `${name}: ${code} is an independent study, different every term: no profile`,
+      );
       continue;
     }
     const topical = TOPIC_COURSES.has(code);
@@ -250,7 +266,7 @@ export function ingestCourseProfiles(opts: {
       }
       if (filed === md) {
         out.unchanged.push(label);
-        moveDone(name, md);
+        moveDone(name, raw);
         continue;
       }
       const archive = path.join(opts.destDir, "archive");
@@ -262,10 +278,21 @@ export function ingestCourseProfiles(opts: {
       );
     }
     // Written beside the target and renamed, so a reader never sees half a file.
+    if (removed.emails || removed.phones)
+      out.redacted.push(
+        `${label}: ${[
+          removed.emails &&
+            `${removed.emails} email${removed.emails > 1 ? "s" : ""}`,
+          removed.phones &&
+            `${removed.phones} phone number${removed.phones > 1 ? "s" : ""}`,
+        ]
+          .filter(Boolean)
+          .join(", ")}`,
+      );
     fs.writeFileSync(`${dest}.tmp`, md);
     fs.renameSync(`${dest}.tmp`, dest);
     out.filed.push(label);
-    moveDone(name, md);
+    moveDone(name, raw);
   }
   return out;
 }

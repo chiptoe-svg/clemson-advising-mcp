@@ -494,3 +494,42 @@ test("a topic profile without its own title is rejected", () => {
   assert.deepEqual(r.filed, []);
   assert.match(r.rejected.join("\n"), /GC 4900 needs a topic title/);
 });
+
+test("emails and phone numbers are removed before a profile is filed; a re-run is still unchanged", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["ZZZ 3010"]);
+  put(
+    src,
+    "ZZZ-3010-representative-syllabus.md",
+    PROFILE.replace(
+      "A made-up course for tests.",
+      "Email prof@clemson.edu or call 864-656-1234.",
+    ),
+  );
+  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(r.redacted, ["ZZZ 3010: 1 email, 1 phone number"]);
+  const filed = fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8");
+  assert.match(filed, /Email \[email removed\] or call \[phone removed\]\./);
+  const again = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(again.unchanged, ["ZZZ 3010"]);
+  assert.deepEqual(again.redacted, []);
+});
+
+test("an independent-study course takes no profile: it is different every term", () => {
+  const { src, dest } = dirs();
+  put(
+    src,
+    "GC-4510-curriculum-capture.md",
+    PROFILE.replace(
+      "# ZZZ 3010: Test Course",
+      "# GC 4510: Luxury Automotive Experiential Marketing",
+    ),
+  );
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(["GC 4510"]),
+  });
+  assert.deepEqual(r.filed, []);
+  assert.match(r.rejected.join("\n"), /GC 4510 is an independent study/);
+});

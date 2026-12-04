@@ -24,6 +24,7 @@
     "clemson:backfill": "tsx scripts/clemson-backfill-snapshots.ts",
     "course-profiles:ingest": "tsx scripts/course-profiles-ingest.ts",
     "course-embeddings:refresh": "tsx scripts/course-embeddings-refresh.ts",
+    "course-profiles:quality": "tsx scripts/course-profiles-quality.ts",
     "test": "MCP_USAGE_ANALYTICS=off BANNER_PREREQS_DB=off node --import tsx --test --test-timeout=60000 \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "format": "prettier --write \"src/**/*.ts\" \"*.{md,json}\"",
