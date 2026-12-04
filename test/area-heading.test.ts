@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { areaHeading } from "../src/registrar-sections.ts";
+import { areaHeading, sameRuleHeading } from "../src/registrar-sections.ts";
 import type { DwRule } from "../src/dw-rules.ts";
 
 const rule = (id: string, label: string): DwRule => ({
@@ -43,4 +43,28 @@ test("a name that is not a gen-ed area is never merged", () => {
     rule("2", "Communication I"),
   ];
   assert.equal(areaHeading(matched, "Communication"), null);
+});
+
+// Financial Management's Degree Works prints SC REACH ACT REQUIREMENT twice
+// (top level and under ***ADDITIONAL COURSEWORK***), same courses: one
+// requirement, not two (live, 2026-12-04).
+test("same-named rules with the same courses answer as one requirement", () => {
+  const opt = (number: string) =>
+    ({
+      subject: "POSC",
+      number,
+      attributes: [],
+    }) as unknown as DwRule["options"][number];
+  const a = {
+    ...rule("1-1", "SC REACH ACT REQUIREMENT"),
+    options: [opt("1010"), opt("1030")],
+  };
+  const b = {
+    ...rule("2-2", "***ADDITIONAL COURSEWORK*** › SC REACH ACT REQUIREMENT"),
+    dwLabel: "SC REACH ACT REQUIREMENT",
+    options: [opt("1030"), opt("1010")],
+  };
+  assert.equal(sameRuleHeading([a, b]), "SC REACH ACT REQUIREMENT");
+  const c = { ...b, options: [opt("1010")] };
+  assert.equal(sameRuleHeading([a, c]), null);
 });

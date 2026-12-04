@@ -92,6 +92,27 @@ export function areaHeading(matched: DwRule[], name: string): string | null {
   return matched.every(ofArea) ? GEN_ED_AREAS[area] : null;
 }
 
+/** One requirement Degree Works prints in two places with the same name and
+ *  the same courses (Financial Management's SC REACH ACT REQUIREMENT, top
+ *  level and under ADDITIONAL COURSEWORK): its name, else null. */
+export function sameRuleHeading(matched: DwRule[]): string | null {
+  if (matched.length < 2) return null;
+  const sig = (r: DwRule) =>
+    JSON.stringify(
+      r.options
+        .map(
+          (o) =>
+            `${o.subject} ${o.number}-${o.numberEnd ?? ""} ${[...(o.attributes ?? [])].sort().join(",")}`,
+        )
+        .sort(),
+    );
+  const name = matched[0].dwLabel;
+  const first = sig(matched[0]);
+  return matched.every((r) => r.dwLabel === name && sig(r) === first)
+    ? name
+    : null;
+}
+
 /** A rule that admits any course in a whole level band with no condition
  *  ("Required Electives": @ 0001:4999, @ 5000:6999). Listing its sections
  *  is pointless; it is answered in one line (Chip, 2026-12-02). */
@@ -299,7 +320,8 @@ export function registrarRequirementCourses(
         ? []
         : dwConcentrationsHeld(program, year).map((c) => c.name),
     };
-  const head = heading(matched) ?? areaHeading(matched, name);
+  const head =
+    heading(matched) ?? areaHeading(matched, name) ?? sameRuleHeading(matched);
   if (!head)
     return {
       kind: "error",
