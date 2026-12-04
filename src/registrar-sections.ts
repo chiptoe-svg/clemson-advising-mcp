@@ -48,6 +48,21 @@ function heading(matched: DwRule[]): string | null {
   return matched.length === 1 ? matched[0].label : [...heads][0];
 }
 
+/** The gen-ed area's own name when `name` is that area and every matched
+ *  rule is a gen-ed rule of it — by its options' tag or a GENERAL EDUCATION
+ *  label naming the area. Degree Works can keep one area's rules apart (GC's
+ *  Global Challenges #1 and #2, 2026-12-04); asked by the area, they answer
+ *  together rather than as "more than one requirement". */
+export function areaHeading(matched: DwRule[], name: string): string | null {
+  const area = genEdAreaOf(name);
+  if (!area || matched.length === 0) return null;
+  const ofArea = (r: DwRule) =>
+    (r.options.length > 0 &&
+      r.options.every((o) => o.attributes.includes(area))) ||
+    (/general education/i.test(r.label) && genEdAreaOf(r.label) === area);
+  return matched.every(ofArea) ? GEN_ED_AREAS[area] : null;
+}
+
 /** A rule that admits any course in a whole level band with no condition
  *  ("Required Electives": @ 0001:4999, @ 5000:6999). Listing its sections
  *  is pointless; it is answered in one line (Chip, 2026-12-02). */
@@ -255,7 +270,7 @@ export function registrarRequirementCourses(
         ? []
         : dwConcentrationsHeld(program, year).map((c) => c.name),
     };
-  const head = heading(matched);
+  const head = heading(matched) ?? areaHeading(matched, name);
   if (!head)
     return {
       kind: "error",
