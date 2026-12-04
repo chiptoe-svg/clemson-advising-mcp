@@ -89,6 +89,7 @@ const PUBLIC_ONLY = new Set([
   "check-conflicts",
   "get-course-details",
   "get-course-facts",
+  "search-courses",
   "find-section-combinations",
   "get-schedule-freshness",
   "get-sections-by-crn",

@@ -5,5 +5,6 @@
 import "./clemson-classes.js";
 import "./clemson-schedule.js";
 import "./core-search.js";
+import "./course-search.js";
 import "./skills.js";
 import "./admin-schedule.js";
