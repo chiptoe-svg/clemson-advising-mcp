@@ -13,7 +13,8 @@ import { redactContacts } from "./course-profile-quality.js";
 export const COURSE_PROFILES_DIR = path.join(STATE_DIR, "course-profiles");
 
 /** The basis line of a profile made from the GC curriculum tool's capture. */
-const CAPTURE = /^Course profile from the GC curriculum tool capture\b/m;
+const CAPTURE =
+  /^Course profile from the GC curriculum tool(?:'s draft)? capture\b/m;
 
 /** The parts a caller can ask for, in the order they are offered. */
 export const PROFILE_PARTS = [
@@ -21,6 +22,7 @@ export const PROFILE_PARTS = [
   "grading",
   "sections",
   "expectations",
+  "advising",
   "topics",
   "catalog_text",
   "schedule",
@@ -38,6 +40,9 @@ const CLAIMS: [RegExp, ProfilePart | "summary"][] = [
   [/taught and graded|graded work|ungraded/, "grading"],
   [/sections differ|^sources/, "sections"],
   [/expected to bring/, "expectations"],
+  // Term-planning cautions, prerequisites, seat pressure (curriculum
+  // session's profiles, 2026-12-04).
+  [/advising notes/, "advising"],
   [/^objectives|^topics/, "topics"],
   [/catalog text|course description/, "catalog_text"],
   [/^appendix/, "schedule"],

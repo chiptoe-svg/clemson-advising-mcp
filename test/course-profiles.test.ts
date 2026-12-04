@@ -533,3 +533,33 @@ test("an independent-study course takes no profile: it is different every term",
   assert.deepEqual(r.filed, []);
   assert.match(r.rejected.join("\n"), /GC 4510 is an independent study/);
 });
+
+test("a draft capture from the curriculum tool counts as a capture too", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["ZZZ 3010"]);
+  put(
+    src,
+    "ZZZ-3010-curriculum-capture.md",
+    PROFILE.replace(
+      "Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.",
+      "Course profile from the GC curriculum tool's draft capture (AI-drafted 2026-06-03, not yet confirmed by the instructor).",
+    ),
+  );
+  ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  fs.rmSync(path.join(src, "ZZZ-3010-curriculum-capture.md"));
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(r.filed, []);
+  assert.match(r.rejected.join("\n"), /a curriculum-tool profile is on file/);
+});
+
+test("Advising notes are their own part", () => {
+  const p = parseCourseProfile(
+    PROFILE.replace(
+      "### How it is taught and graded",
+      "### Advising notes\n\n- Seats are tight.\n\n### How it is taught and graded",
+    ),
+  );
+  assert.match(p.parts.advising!, /### Advising notes\n\n- Seats are tight\./);
+  assert.doesNotMatch(p.parts.other ?? "", /Seats are tight/);
+});

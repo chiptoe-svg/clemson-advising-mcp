@@ -173,7 +173,8 @@ const getCourseDetailsDescription = (hint: string) =>
   "syllabus synthesized from its sections, internal) carries " +
   "profile.summary; profile.more lists the other " +
   "parts, which include adds: outcomes, grading, sections (how sections " +
-  "differ, textbooks), expectations, topics, catalog_text, schedule (one " +
+  "differ, textbooks), expectations, advising (term-planning cautions, " +
+  "prerequisites, seat pressure), topics, catalog_text, schedule (one " +
   "section's printed schedule), capture (curriculum capture notes), other, " +
   "or all. A special-project course (GC 1990, 2990, 3990, 4900, 4990) is " +
   "a different course for each topic: its profile is profile.by_topic, " +
