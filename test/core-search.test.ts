@@ -1111,3 +1111,42 @@ test("search-classes: refresh:true meetings carry room capacity; an unknown room
   assert.equal(lee.roomCapacity, 52);
   assert.ok(!("roomCapacity" in barre), JSON.stringify(barre));
 });
+
+// ---------------------------------------------------------------------------
+// search-classes: a list of courses (Chip, 2026-12-04: "it should only
+// search for those 3 classes" — a subject-wide search to check three
+// requirement courses came back cut and read as "not offered")
+// ---------------------------------------------------------------------------
+
+test("search-classes: courses returns exactly those courses' sections, across subjects", async () => {
+  const body = json(
+    await searchClasses.handler({
+      term: "Spring 2027",
+      courses: ["GC 1010", "math1060"],
+    }),
+  );
+  const codes = new Set(body.sections.map((s: any) => s.subjectCourse));
+  assert.deepEqual([...codes].sort(), ["GC1010", "MATH1060"]);
+  assert.equal(body.truncated, undefined);
+  assert.equal(body.courses_not_offered, undefined);
+});
+
+test("search-classes: a listed course with no section at all that term is named as not offered", async () => {
+  const body = json(
+    await searchClasses.handler({
+      term: "Spring 2027",
+      courses: ["GC 1010", "PKSC 9999"],
+    }),
+  );
+  assert.deepEqual(body.courses_not_offered, ["PKSC 9999"]);
+  assert.ok(body.sections.some((s: any) => s.subjectCourse === "GC1010"));
+});
+
+test("search-classes: a courses entry that is not a course code is an error", async () => {
+  const res = await searchClasses.handler({
+    term: "Spring 2027",
+    courses: ["GC 1010", "packaging"],
+  });
+  assert.equal(res.isError, true);
+  assert.match((res.content[0] as { text: string }).text, /packaging/);
+});

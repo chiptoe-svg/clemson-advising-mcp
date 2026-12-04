@@ -40,6 +40,9 @@ export interface SectionFilters {
   term: string; // already resolved (Task 1) — engine takes codes only
   subject?: string;
   courseNumber?: string;
+  /** Exactly these courses, spaceless ("PKSC2200"): the way to check a
+   *  requirement's few courses without a subject-wide search. */
+  courses?: string[];
   instructor?: string; // every word must appear in one name (nameWords), instructors table
   buildingRoom?: string; // every word must appear in one meeting's building+room
   days?: string; // e.g. "TR" — every meeting day ∈ set
@@ -128,9 +131,10 @@ export interface EngineResult {
 // Same threshold + by-subject breakdown behavior as find-sections-by-schedule
 // (src/mcp-tools/clemson-advising.ts) — too many matches to list usefully in
 // chat, so return a subject breakdown instead of a page of sections.
-// 50 so one subject usually comes back whole (Chip, 2026-12-04: Spring 2027
-// PKSC is 44 sections; a 12-section page cut PKSC 2200 and 3200).
-export const NARROW_THRESHOLD = 50;
+// Kept small (Chip, 2026-12-04): a subject-wide search is not the way to
+// check a few courses — the courses filter is — so it is not made heavier;
+// a cut page names what it left out (courses_not_shown) instead.
+export const NARROW_THRESHOLD = 15;
 
 // Above NARROW_THRESHOLD the result still carries a displayable page: the top
 // sections by open seats. Without it, "show me a few options" turns cannot
@@ -321,6 +325,13 @@ export function querySectionsEngine(
     } else if (filters.courseNumber) {
       conditions.push("subject_course LIKE ?");
       bindings.push(`%${filters.courseNumber}`);
+    }
+
+    if (filters.courses?.length) {
+      conditions.push(
+        `subject_course IN (${filters.courses.map(() => "?").join(",")})`,
+      );
+      bindings.push(...filters.courses);
     }
 
     if (filters.credits !== undefined) {

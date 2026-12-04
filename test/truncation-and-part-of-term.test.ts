@@ -238,17 +238,6 @@ writeScheduleDb({
   sections: big,
 });
 
-test("a subject of 50 sections or fewer comes back whole, full sections included", () => {
-  const res = engine({ term: "202701", subject: "PK" });
-  assert.equal(res.totalCount, 44);
-  assert.equal(res.sections.length, 44);
-  assert.equal(res.truncated, undefined);
-  assert.ok(
-    res.sections.some((s) => s.crn === "60000"),
-    "the full PKSC 2200 is there",
-  );
-});
-
 test("a cut page names every course it left out, with sections and open seats", () => {
   const res = engine({ term: "202708", subject: "BG" });
   assert.equal(res.totalCount, 70);

@@ -104,7 +104,9 @@ function teachingHint(scopes: Set<string>): string {
 }
 
 const searchClassesDescription = (hint: string) =>
-  "Search Clemson class sections by subject and/or course number, or by " +
+  "Search Clemson class sections by subject and/or course number, by a " +
+  "list of courses (courses: the way to check a requirement's few courses " +
+  "— never search a whole subject for them), or by " +
   "room (building_room 'Godfrey 201' alone: what meets in that room). Optional " +
   "filters: instructor, building_room, days, no_meeting_before, no_meeting_after, " +
   "open_seats_only. Term is optional — defaults to the current registration term; " +
@@ -330,6 +332,7 @@ function withAbsenceNote<T extends { totalCount: number; scope?: string }>(
   for (const k of [
     "subject",
     "course_number",
+    "courses",
     "instructor",
     "building_room",
     "days",
@@ -395,6 +398,16 @@ export function makeSearchClasses(
             type: "string",
             description:
               "Course number, e.g. 1010. Required unless subject is given.",
+          },
+          courses: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Exactly these courses, e.g. ['PKSC 2200', 'PKSC 3200', " +
+              "'PKSC 4990'] — up to 50, any subjects. The way to check a " +
+              "requirement's courses: never search a whole subject for a " +
+              "few courses. courses_not_offered names any with no section " +
+              "at all that term.",
           },
           instructor: {
             type: "string",
@@ -470,11 +483,32 @@ export function makeSearchClasses(
       const rawSubject = strOrUndef(args.subject);
       const subject = rawSubject && (resolveSubject(rawSubject) ?? rawSubject);
       const courseNumber = strOrUndef(args.course_number);
+      let courses: string[] | undefined;
+      if (Array.isArray(args.courses) && args.courses.length) {
+        const raw = (args.courses as unknown[]).map(String);
+        const bad = raw.filter((c) => !normalizeCourseCode(c));
+        if (bad.length)
+          return err(
+            `Not course codes: ${bad.join(", ")} — courses takes codes like "PKSC 2200".`,
+          );
+        if (raw.length > 50) return err("At most 50 courses per search.");
+        if (args.refresh === true)
+          return err(
+            "courses can't be combined with refresh — refresh one course at a time with subject and course_number.",
+          );
+        courses = [...new Set(raw.map((c) => normalizeCourseCode(c)!))];
+      }
       const roomScope =
         !args.refresh && namesRoom(strOrUndef(args.building_room));
       const attribute = strOrUndef(args.attribute)?.trim().toUpperCase();
       const attributeScope = !args.refresh && !!attribute;
-      if (!subject && !courseNumber && !roomScope && !attributeScope) {
+      if (
+        !subject &&
+        !courseNumber &&
+        !courses &&
+        !roomScope &&
+        !attributeScope
+      ) {
         return err(
           "subject or course_number is required to scope the search (e.g. " +
             "subject: 'CPSC') — an unscoped whole-term search is not " +
@@ -612,6 +646,7 @@ export function makeSearchClasses(
         term,
         subject,
         courseNumber,
+        ...(courses ? { courses: courses.map((c) => c.replace(" ", "")) } : {}),
         instructor: strOrUndef(args.instructor),
         buildingRoom: strOrUndef(args.building_room),
         days: strOrUndef(args.days),
@@ -623,6 +658,34 @@ export function makeSearchClasses(
         offset: numOrUndef(args.offset),
       });
       if ("error" in engineResult) return err(engineResult.error);
+      // A listed course with no section at all that term is said so, by
+      // name — never left to be inferred from a short list (2026-12-04).
+      if (courses) {
+        const db = openScheduleDb(term);
+        const held = new Set<string>();
+        if (db)
+          try {
+            for (const r of db
+              .prepare(
+                `SELECT DISTINCT subject_course AS c FROM sections WHERE term = ? AND subject_course IN (${courses.map(() => "?").join(",")})`,
+              )
+              .all(term, ...courses.map((c) => c.replace(" ", ""))) as {
+              c: string;
+            }[])
+              held.add(r.c);
+          } finally {
+            db.close();
+          }
+        const missing = courses.filter((c) => !held.has(c.replace(" ", "")));
+        if (missing.length)
+          return okJson(
+            withAbsenceNote(
+              { ...engineResult, courses_not_offered: missing },
+              term,
+              args,
+            ),
+          );
+      }
       // An empty answer for a subject the term does not have is a wrong code,
       // not "none match these filters".
       if (engineResult.totalCount === 0 && subject) {
