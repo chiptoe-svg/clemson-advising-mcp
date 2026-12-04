@@ -143,6 +143,30 @@ export const programPlan: McpToolDefinition = {
   },
 };
 
+/**
+ * The call that answers "which sections fill this requirement in a term"
+ * (Chip, 2026-12-04): a model that reached a requirement list on the way to
+ * that question recovers in one hop. `requirement` names the field of this
+ * answer to copy it from.
+ */
+function sectionsNext(
+  program: string | null,
+  year: string,
+  requirementFrom: string,
+): { next: Record<string, unknown> } {
+  return {
+    next: {
+      tool: "find-requirement-sections",
+      when: "the question is which sections fill one of these in a term",
+      arguments: {
+        ...(program ? { program } : {}),
+        catalog_year: year,
+        requirement: `<${requirementFrom} of the requirement asked about>`,
+      },
+    },
+  };
+}
+
 export const requirementRules: McpToolDefinition = {
   operation: "clemson.gc_requirement_rules",
   category: "curriculum-extras",
@@ -159,7 +183,8 @@ export const requirementRules: McpToolDefinition = {
       "is NOT absent from the degree; to answer whether a program requires " +
       "a given course or subject, use find-course-in-program, which searches " +
       "both stores. Does not include General Education (use get-gen-ed). " +
-      "Takes program + catalog_year; there is no default program.",
+      "Takes program + catalog_year; there is no default program. " +
+      "For sections offered in a term, use find-requirement-sections.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -195,6 +220,7 @@ export const requirementRules: McpToolDefinition = {
         items: rules as unknown[],
         program,
         catalog_year: year,
+        ...sectionsNext(program, year, "items[].slot_type"),
         _source: `Clemson University Online Catalog, ${year} edition (gc_advisor)`,
       });
     } catch (e) {
@@ -315,7 +341,8 @@ export const genEd: McpToolDefinition = {
       "the newest term that this year's list lacks — a course tagged when it " +
       "is taken counts regardless of catalog year. With `program`, " +
       "program_rules gives the program's own Degree Works gen-ed rules, " +
-      "which may narrow an area (e.g. a 3000-level Global Challenges course).",
+      "which may narrow an area (e.g. a 3000-level Global Challenges course). " +
+      "For sections offered in a term, use find-requirement-sections.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -352,6 +379,7 @@ export const genEd: McpToolDefinition = {
         catalog_year: year,
         ...taggedNow(cats),
         ...programGenEdRules(program, year),
+        ...sectionsNext(program, year, "items[].name"),
         _source: `Clemson University Online Catalog, ${year} edition (gc_advisor) + Banner section tags`,
       });
     } catch (e) {
@@ -1109,7 +1137,8 @@ export const registrarRequirements: McpToolDefinition = {
       "semester sequence; use that for what to take when, and this for what " +
       "actually counts. A program with nothing imported returns an empty " +
       "list and says so — that means no audit has been imported, NEVER that " +
-      "the degree has no requirements. Read-only, no login.",
+      "the degree has no requirements. Read-only, no login. " +
+      "For sections offered in a term, use find-requirement-sections.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -1170,6 +1199,9 @@ export const registrarRequirements: McpToolDefinition = {
         audit_date: res.audit_date,
         requirements: res.requirements,
         ...(dwRules ? { dw_rules: dwRules } : {}),
+        ...(empty
+          ? {}
+          : sectionsNext(program, year, "requirements[].display_name")),
         // The three-state discipline: an empty list here is ABSENCE OF AN
         // IMPORT, never a degree without requirements. Say which, always.
         ...(empty

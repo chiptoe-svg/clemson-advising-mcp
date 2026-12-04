@@ -302,7 +302,11 @@ export function makeFindRequirementSections(
     tool: {
       name: "find-requirement-sections",
       description:
-        "Find sections that fill a named degree requirement slot and that the " +
+        "Use this FIRST for any question about which courses or sections " +
+        "fill a requirement in a term — it looks up the requirement's courses " +
+        "itself, so do not call get-requirement-rules, " +
+        "get-degree-requirements or search-classes first. " +
+        "Finds sections that fill a named degree requirement and that the " +
         "student is eligible to take (prerequisites checked against " +
         'completed_courses). `prereqEligible` is THREE-VALUED — "eligible", ' +
         '"not_eligible", or "undetermined" — never a boolean. ' +
@@ -330,7 +334,10 @@ export function makeFindRequirementSections(
         "and links the catalog year's rule behind it) — " +
         "the top `limit` (default 12) with their sections; `more` and " +
         "`offset` page on and by_subject says where the rest are, so ask " +
-        "the student for a preference rather than listing everything. A " +
+        "the student for a preference rather than listing everything. " +
+        "courses_not_offered lists EVERY requirement course with no section " +
+        "this term; courses_not_fitting, those offered but with no section " +
+        "that fits the constraints. A " +
         "course with many sections shows its most open few. A requirement " +
         "that admits any course (open_rule) answers in one line: ask for " +
         "subjects. Term is optional — defaults to the current registration term.",
@@ -728,6 +735,18 @@ export function makeFindRequirementSections(
         const merged: EngineSection[] = [];
         const tagNames: Record<string, string> = {};
         const unparseableCourses: string[] = [];
+        // Every course of the list is accounted for (Cob/Chip, 2026-12-04): no
+        // section this term at all, or offered but none fits the constraints.
+        const notOffered: string[] = [];
+        const notFitting: string[] = [];
+        const constrained = !!(
+          days ||
+          excludeDays ||
+          noMeetingBefore ||
+          noMeetingAfter ||
+          openSeatsOnly ||
+          fitsAroundCrns
+        );
         // One entry per course with at least one fitting section (Chip,
         // 2026-12-02: never drop a course without saying so). A course with
         // more than BUSY_COURSE_SECTIONS shows its most open few and is
@@ -764,7 +783,23 @@ export function makeFindRequirementSections(
           const fitting = [...engineResult.sections].sort(
             (a, b) => b.seatsAvailable - a.seatsAvailable,
           );
-          if (fitting.length === 0) continue;
+          if (fitting.length === 0) {
+            const shown = code.trim().replace(/\s+/, " ").toUpperCase();
+            const offered =
+              constrained &&
+              (() => {
+                const any = querySectionsEngine({
+                  term,
+                  subject: split.subject,
+                  courseNumber: split.courseNumber,
+                  offset: 0,
+                  max: 1,
+                });
+                return !("error" in any) && any.sections.length > 0;
+              })();
+            (offered ? notFitting : notOffered).push(shown);
+            continue;
+          }
           courseEntries.push({
             course: code.trim().replace(/\s+/, " ").toUpperCase(),
             sections_total: fitting.length,
@@ -813,6 +848,8 @@ export function makeFindRequirementSections(
             total_credits_required: rule.total_credits,
             courses: [],
             sections: [],
+            courses_not_offered: notOffered,
+            ...(notFitting.length ? { courses_not_fitting: notFitting } : {}),
             applied_constraints: appliedConstraints,
             data_as_of: meta.fetchedAt,
             _source: registrar
@@ -945,6 +982,8 @@ export function makeFindRequirementSections(
           offset,
           limit,
           ...(more > 0 ? { by_subject: bySubject(ranked) } : {}),
+          courses_not_offered: notOffered,
+          ...(notFitting.length ? { courses_not_fitting: notFitting } : {}),
           sections: sections.filter((x) => onPage.has(key(x.subjectCourse))),
           // What the tags on the shown sections mean (review minor).
           ...shownTagNames(

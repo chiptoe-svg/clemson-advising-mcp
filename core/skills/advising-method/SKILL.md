@@ -319,11 +319,13 @@ college. Workflow only — nothing for the advisor to data-enter.
 both halves via `get-course-details` (`crn`, one per half). The advisor course
 list rides on each rule as `advisor_courses` / `advisor_denies` — read it live.
 
-## Requirement + scheduling-constraint queries → ONE call, don't hand-filter
+## Requirement-in-a-term queries → ONE call, don't hand-filter
 
-When a student asks for a course that BOTH satisfies a requirement slot AND fits
-scheduling constraints, call `find-requirement-sections` ONCE with the
-constraint parameters. Do NOT pull the full eligible list and filter by hand:
+When a student asks which courses or sections fill a requirement in a term —
+with or without scheduling constraints — call `find-requirement-sections` ONCE,
+first, with any constraint parameters. Don't look up the requirement's courses
+first: the tool does that itself, and `courses_not_offered` names every course
+with no section this term. Do NOT pull the full eligible list and filter by hand:
 the eligible set can be ~60 courses, and cross-turn filtering is unreliable.
 Pass: `requirement` (an unknown value returns the valid slot list), `program`,
 `catalog_year`, `no_meeting_before`/`no_meeting_after` (HHMM), `exclude_days`,

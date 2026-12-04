@@ -143,9 +143,11 @@ actually ran, how many sections, and how full. The same shape answers "every
 course in a subject" — never page `search-classes` for inventory questions.
 
 **Which of a requirement's courses run in a term**
-The requirement's courses first (`get-requirement-rules` /
-`get-degree-requirements`), then ONE `search-classes { courses, term }` with
-full sections included. Never search the whole subject.
+ONE `find-requirement-sections { program, requirement, term }`: it looks up
+the requirement's courses itself, checks prerequisites, and lists every course
+with no section (`courses_not_offered`). Don't call the requirement tools or
+`search-classes` first. Only a client without the catalog server does it in two
+steps: the requirement's courses, then ONE `search-classes { courses, term }`.
 
 **A course about a topic** — `search-courses { query, requirement, kind: "both" }`
 → `search-classes { courses }` → `get-course-details { course_code, include }`.

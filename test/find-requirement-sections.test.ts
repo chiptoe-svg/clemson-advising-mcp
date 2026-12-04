@@ -479,7 +479,11 @@ const BASE_ARGS = {
 // Updated in Phase B4: `program` is now required (no GC default) and
 // catalog_year is called out as defaulting to the program's latest.
 const EXPECTED_DESCRIPTION =
-  "Find sections that fill a named degree requirement slot and that the s" +
+  "Use this FIRST for any question about which courses or sections fill " +
+  "a requirement in a term — it looks up the requirement's courses itself, " +
+  "so do not call get-requirement-rules, get-degree-requirements or " +
+  "search-classes first. " +
+  "Finds sections that fill a named degree requirement and that the s" +
   "tudent is eligible to take (prerequisites checked against completed_co" +
   'urses). `prereqEligible` is THREE-VALUED — "eligible", "not_eligible",' +
   ' or "undetermined" — never a boolean. "undetermined" means the stated ' +
@@ -505,7 +509,9 @@ const EXPECTED_DESCRIPTION =
   "the catalog year's rule behind it) — the top `limit` (default 12) with their s" +
   "ections; `more` and `offset` page on and by_subject says where the res" +
   "t are, so ask the student for a preference rather than listing everyth" +
-  "ing. A course with many sections shows its most open few. A requiremen" +
+  "ing. courses_not_offered lists EVERY requirement course with no section " +
+  "this term; courses_not_fitting, those offered but with no section that " +
+  "fits the constraints. A course with many sections shows its most open few. A requiremen" +
   "t that admits any course (open_rule) answers in one line: ask for subj" +
   "ects. Term is optional — defaults to the current registration term.";
 
@@ -1031,4 +1037,27 @@ test("eligibility follows Banner's composed rule; the catalog's stricter wording
     if (prior === undefined) delete process.env.BANNER_PREREQS_DB;
     else process.env.BANNER_PREREQS_DB = prior;
   }
+});
+
+test("courses_not_offered names every requirement course with no section this term", async () => {
+  const out = await call({ ...BASE_ARGS, extra_courses: ["GC 3999"] });
+  assert.deepEqual(out.courses_not_offered, ["GC 3999"]);
+  const none = await call({ ...BASE_ARGS });
+  assert.deepEqual(none.courses_not_offered, []);
+});
+
+test("a course offered but filtered out by a constraint is courses_not_fitting, not courses_not_offered", async () => {
+  const out = await call({ ...BASE_ARGS, no_meeting_before: "0900" });
+  assert.ok(out.courses_not_fitting.includes("GC 3040"));
+  assert.ok(!out.courses_not_offered.includes("GC 3040"));
+});
+
+test("when nothing is offered the answer still lists the courses not offered", async () => {
+  const out = await call({
+    ...BASE_ARGS,
+    subjects: ["ZZZ"],
+    extra_courses: ["ZZZ 1000"],
+  });
+  assert.deepEqual(out.sections, []);
+  assert.deepEqual(out.courses_not_offered, ["ZZZ 1000"]);
 });
