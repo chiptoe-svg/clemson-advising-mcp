@@ -131,3 +131,25 @@ export function matchProgram(
   if (names.length > 1) return { ambiguous: names };
   return null;
 }
+
+/** The retry calls for a "which program?" answer: the caller's own
+ *  arguments with each candidate program filled in (Cob, 2026-12-04). The
+ *  first three are written out; more are counted. */
+export function retryWithProgram(
+  args: Record<string, unknown>,
+  programs: readonly string[],
+): string {
+  const rest = Object.fromEntries(
+    Object.entries(args).filter(([k]) => k !== "program" && k !== "name"),
+  );
+  const shown = programs.slice(0, 3);
+  const calls = shown.map(
+    (program) =>
+      `find-requirement-sections ${JSON.stringify({ ...rest, program })}`,
+  );
+  const more =
+    programs.length > shown.length
+      ? ` (${programs.length - shown.length} more: the same with their names)`
+      : "";
+  return ` Retry with the student's program: ${calls.join(" | ")}${more}.`;
+}

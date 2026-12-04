@@ -107,3 +107,48 @@ test("management never means Financial Management; nothing like it is null", () 
   });
   assert.equal(matchProgram("Underwater Basketweaving", NAMES), null);
 });
+
+// "Which program?" carries the exact retry calls (Cob, 2026-12-04): a model
+// that left program out retries in one hop with nothing to rebuild.
+import { retryWithProgram } from "../src/program-inference.ts";
+
+test("the retry calls keep every other argument and fill program", () => {
+  const hint = retryWithProgram(
+    { requirement: "emphasis area", term: "Fall 2026", open_seats_only: true },
+    ["Financial Management, BS", "Marketing, BS"],
+  );
+  assert.match(hint, /find-requirement-sections/);
+  assert.ok(
+    hint.includes(
+      JSON.stringify({
+        requirement: "emphasis area",
+        term: "Fall 2026",
+        open_seats_only: true,
+        program: "Financial Management, BS",
+      }),
+    ),
+    hint,
+  );
+  assert.ok(hint.includes('"program":"Marketing, BS"'), hint);
+});
+
+test("a replaced loose program name is dropped from the retry, never kept beside the new one", () => {
+  const hint = retryWithProgram(
+    { requirement: "major requirement", program: "Economics" },
+    ["Economics, BA", "Economics, BS"],
+  );
+  assert.ok(!hint.includes('"program":"Economics"'), hint);
+  assert.ok(hint.includes('"program":"Economics, BS"'), hint);
+});
+
+test("many programs: the list stays short and says how many", () => {
+  const hint = retryWithProgram({ requirement: "REACH" }, [
+    "A, BS",
+    "B, BS",
+    "C, BS",
+    "D, BS",
+    "E, BS",
+  ]);
+  assert.equal((hint.match(/find-requirement-sections /g) ?? []).length, 3);
+  assert.match(hint, /2 more/);
+});

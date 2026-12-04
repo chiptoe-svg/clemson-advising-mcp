@@ -30,6 +30,7 @@ import {
 import {
   matchProgram,
   programsWithRequirement,
+  retryWithProgram,
   requirementIndex,
 } from "../program-inference.js";
 import { querySectionsEngine, type EngineSection } from "./section-query.js";
@@ -618,7 +619,8 @@ export function makeFindRequirementSections(
             return err(
               `Which program? "${requirement}" is a requirement of ` +
                 `${progs.length} programs: ${progs.slice(0, 12).join("; ")}` +
-                `${progs.length > 12 ? "; …" : ""}. Pass program.`,
+                `${progs.length > 12 ? "; …" : ""}. Pass program.` +
+                retryWithProgram(args, progs),
             );
           programName = progs[0];
           programInferred = true;
@@ -642,7 +644,8 @@ export function makeFindRequirementSections(
           if (m && "ambiguous" in m)
             return err(
               `Which program: ${m.ambiguous.join(" or ")}? "${programName}" ` +
-                "could be any of them.",
+                "could be any of them." +
+                retryWithProgram(args, m.ambiguous),
             );
           if (m) {
             programReadAs = programName;
