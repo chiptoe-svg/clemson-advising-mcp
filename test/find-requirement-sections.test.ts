@@ -511,7 +511,7 @@ const EXPECTED_DESCRIPTION =
   "t are, so ask the student for a preference rather than listing everyth" +
   "ing. courses_not_offered lists EVERY requirement course (after subjects and query) with no section " +
   "this term; courses_not_fitting, those offered but with no section that " +
-  "fits the constraints. A course with many sections shows its most open few. A requiremen" +
+  "fits the constraints. When the program's required courses already cover a gen-ed area, covered_by_major names them (coverage full or partial, coverage_note) — say so before listing more. A course with many sections shows its most open few. A requiremen" +
   "t that admits any course (open_rule) answers in one line: ask for subj" +
   "ects. Term is optional — defaults to the current registration term.";
 

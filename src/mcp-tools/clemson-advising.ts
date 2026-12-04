@@ -22,6 +22,12 @@ import {
 } from "../clemson-schedule-db.js";
 import { GEN_ED_AREAS, areaNamed } from "../gen-ed-areas.js";
 import {
+  areaForLabel,
+  coverage,
+  genEdAreas,
+  type Coverage,
+} from "../gen-ed-coverage.js";
+import {
   programsWithRequirement,
   requirementIndex,
 } from "../program-inference.js";
@@ -31,6 +37,8 @@ import {
   excludedByWording,
   getGcRequirementRules as getGcRequirementRulesLive,
   doubleCountingPolicy,
+  getGcGenEd,
+  getGcProgramPlan,
   programUnlocksFor,
 } from "../gc-curriculum.js";
 import { normalizeCourseCode } from "../catalog-read.js";
@@ -358,7 +366,9 @@ export function makeFindRequirementSections(
         "courses_not_offered lists EVERY requirement course (after subjects " +
         "and query) with no section " +
         "this term; courses_not_fitting, those offered but with no section " +
-        "that fits the constraints. A " +
+        "that fits the constraints. When the program's required courses " +
+        "already cover a gen-ed area, covered_by_major names them (coverage " +
+        "full or partial, coverage_note) — say so before listing more. A " +
         "course with many sections shows its most open few. A requirement " +
         "that admits any course (open_rule) answers in one line: ask for " +
         "subjects. Term is optional — defaults to the current registration term.",
@@ -814,6 +824,61 @@ export function makeFindRequirementSections(
         }
         const meta = getScheduleDbMeta(schedDb);
 
+        // A gen-ed area the program's required courses already cover says
+        // so, and by how much (Chip, 2026-12-04).
+        let genEdCover: Partial<Coverage> = {};
+        if (programName && resolvedYear && rule) {
+          const tagged = attributesRecorded(schedDb)
+            ? (code: string) =>
+                (
+                  schedDb
+                    .prepare(
+                      "SELECT DISTINCT s.subject_course AS c FROM sections s " +
+                        "WHERE EXISTS (SELECT 1 FROM section_attributes a WHERE " +
+                        "a.crn = s.crn AND a.term = s.term AND UPPER(a.code) = ?)",
+                    )
+                    .all(code) as { c: string }[]
+                ).map((r) => r.c.replace(/^([A-Z]+)\s*(\d)/, "$1 $2"))
+            : () => [];
+          try {
+            const areas = genEdAreas(
+              resolvedYear,
+              (await getGcGenEd(resolvedYear)) as Parameters<
+                typeof genEdAreas
+              >[1],
+              tagged,
+            );
+            const area =
+              areaForLabel(rule.slot_type, areas) ??
+              areaForLabel(requirement, areas);
+            if (area) {
+              const plan = (await getGcProgramPlan(
+                resolvedYear,
+                programName,
+              )) as {
+                groups?: {
+                  items: {
+                    kind: string;
+                    course_code: string | null;
+                    credits: number | null;
+                  }[];
+                }[];
+              };
+              const required = (plan.groups ?? []).flatMap((g) =>
+                g.items
+                  .filter((i) => i.kind === "fixed_course" && i.course_code)
+                  .map((i) => ({
+                    code: i.course_code as string,
+                    credits: i.credits,
+                  })),
+              );
+              genEdCover = coverage(area, required) ?? {};
+            }
+          } catch {
+            /* no gen-ed list or plan for this year: nothing to add */
+          }
+        }
+
         // The caller may widen the candidate set (a departmental overlay);
         // the published rule itself is never modified.
         if (extraCourses.length > 0) {
@@ -828,6 +893,7 @@ export function makeFindRequirementSections(
             term_description: meta.termDescription,
             program: programName,
             ...frontDoor,
+            ...genEdCover,
             catalog_year: resolvedYear,
             requirement,
             total_credits_required: rule.total_credits,
@@ -1026,6 +1092,7 @@ export function makeFindRequirementSections(
             term_description: meta.termDescription,
             program: programName,
             ...frontDoor,
+            ...genEdCover,
             catalog_year: resolvedYear,
             requirement,
             total_credits_required: rule.total_credits,
@@ -1143,6 +1210,7 @@ export function makeFindRequirementSections(
           term_description: meta.termDescription,
           program: programName,
           ...frontDoor,
+          ...genEdCover,
           catalog_year: resolvedYear,
           requirement,
           total_credits_required: rule.total_credits,
