@@ -171,6 +171,41 @@ function concurrentCodes(text: string): Set<string> {
   return out;
 }
 
+/** Courses a "Preq or concurrent enrollment:" passage requires outright,
+ *  as same-term leaves with any grade minimum it states. An OR anywhere in
+ *  the passage adds nothing: BIOL 1010's "BIOL 1030 and BIOL 1050; or BIOL
+ *  1100" is one choice, not a requirement and an alternative. */
+function concurrentRequired(text: string): Expr[] {
+  const out: Expr[] = [];
+  for (const s of sentences(text, true))
+    for (const m of s.matchAll(
+      /concurrent enrollment(?::|\s+in\b|\s+is allowed\)\s*:?)(.*)$/gi,
+    )) {
+      const grade = /\b([A-D][+-]?)\s+or\s+(?:better|higher)\b/i.exec(m[1]);
+      const rest = m[1].replace(
+        /\b(?:each\s+)?(?:with\s+)?(?:an?\s+)?(?:minimum\s+)?(?:grade\s+of\s+)?(?:an?\s+)?[A-D][+-]?\s+or\s+(?:better|higher)\b/gi,
+        " ",
+      );
+      if (/\bor\b|\beither\b|\bone of\b/i.test(rest)) continue;
+      const g = grade?.[1].toUpperCase();
+      for (const c of rest.matchAll(new RegExp(CODE, "g")))
+        out.push({
+          t: "course",
+          code: c[0],
+          ...(g && g !== "D" ? { minGrade: g } : {}),
+          concurrent: true,
+        });
+    }
+  return out;
+}
+
+/** The reviewed rule's same-term courses that it requires outright. */
+function reviewedConcurrent(e: Expr): Expr[] {
+  if (e.t === "course") return e.concurrent ? [e] : [];
+  if (e.t === "and") return e.of.flatMap(reviewedConcurrent);
+  return [];
+}
+
 /** The catalog's prerequisite wording: the prerequisite field, else the
  *  "Preq…" / "Coreq…" sentences at the end of the description, where 120
  *  courses keep it (GC 1050: "Preq or concurrent enrollment: GC 1020."). */
@@ -311,8 +346,17 @@ function bannerRule(input: {
           (base.t === "or" ||
             (base.t === "and" && base.of.some((x) => x.t === "or"))),
       );
+  // A same-term course the catalog requires that Banner's table leaves out
+  // entirely (ECE 3120's ECE 3210, Chip 2026-12-04).
+  const named = new Set(base ? courseCodes(base) : []);
+  const added = (
+    reviewed ? reviewedConcurrent(reviewed) : concurrentRequired(text ?? "")
+  ).filter(
+    (x) => x.t === "course" && !named.has(x.code) && input.known.has(x.code),
+  );
   const parts = [
     ...(base ? (base.t === "and" ? base.of : [base]) : []),
+    ...added,
     ...conds,
   ];
   const expr: Expr | null =
@@ -332,8 +376,17 @@ function bannerRule(input: {
         input.coreqs.includes(`${r.subject} ${r.number}`) &&
         (!r.grade || r.grade === "D"),
     );
+  // Banner short only of the same-term courses just added: the same rule.
+  const addedCodes = new Set(
+    added.flatMap((x) => (x.t === "course" ? [x.code] : [])),
+  );
+  const filled =
+    cmp.verdict === "courses differ" &&
+    cmp.banner_only.length === 0 &&
+    cmp.catalog_only.length > 0 &&
+    cmp.catalog_only.every((c) => addedCodes.has(c));
   const notes: string[] = [];
-  if (DIFFERS.has(cmp.verdict) && !coreqOnly)
+  if (DIFFERS.has(cmp.verdict) && !coreqOnly && !filled)
     notes.push(
       cmp.verdict === "banner only"
         ? `The ${input.year} catalog lists no prerequisite; Banner enforces this one.`
