@@ -339,7 +339,7 @@ known — every other tool defaults its own term. Live.
 #### `list-skills` · `get-skill-docs`
 
 List the skill documents this server serves (name and description), and fetch
-one by name. This server serves exactly one: `clemson-schedule-advising`.
+one by name. This server serves exactly one: `clemson-course-tools`.
 
 **Admin tools (scope `clemson.admin`).**
 
@@ -620,9 +620,7 @@ documents say they are thin.
 #### `list-catalog-skills` · `get-catalog-skill-docs`
 
 List and fetch this server's shared skill document, `advising-method` (the
-neutral method, including catalog usage and the shared Pre-Business year).
-`gc-curriculum-lookup` and `pre-business-advising` are retired stubs pointing at
-it, kept until clients stop fetching them. Department policy
+neutral method, including catalog usage and the shared Pre-Business year). Department policy
 documents are deliberately NOT here: they live in the departmental layer and
 are served by `get-department-doc` under the `clemson.department` scope.
 

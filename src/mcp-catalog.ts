@@ -24,7 +24,7 @@ import {
 } from "./config-mcp.js";
 
 // SKILLS: an explicit allowlist of exactly the two GC skills, never a denylist.
-// The default exposure is the PUBLIC set (clemson-schedule-advising), which is
+// The default exposure is the PUBLIC set (clemson-course-tools), which is
 // not what this server serves, so it must opt in by name. Anything added to
 // either skill root later is invisible here until someone edits CATALOG_SKILLS
 // on purpose — an allowlist cannot leak a document by omission.

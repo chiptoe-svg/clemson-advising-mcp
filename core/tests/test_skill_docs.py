@@ -13,6 +13,7 @@ DEPT_ANCHORS = {
         "Specialty-area approval", "GC 3600 double-dip", "Lab co-requisite",
         "GC 4060", "GC 3500 + COOP 2010", "Intern Employer Day", "CourseLineup",
     ],
+    "pre-business": ["No student starts", "ECON 2110", "direct-entry"],
     "accounting": ["No department advising policy has been recorded"],
     "economics": ["No department advising policy has been recorded"],
     "financial-management": ["No department advising policy has been recorded"],
@@ -23,7 +24,7 @@ DEPT_ANCHORS = {
 ANCHORS = {
     "advising-method": [
         "Degree Audit", "counts once", "Prerequisite Check", "Transfer Credit",
-        "transfer-exemption-waiver", "DegreeWorks", "Pre-Business", "ECON 2110",
+        "transfer-exemption-waiver", "DegreeWorks", "Pre-Business",
         "Show every option",
     ],
 }

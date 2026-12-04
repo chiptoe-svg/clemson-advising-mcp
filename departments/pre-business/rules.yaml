@@ -1,0 +1,8 @@
+# Recorded decisions for Pre-Business, the shared first year of the five
+# business majors — recorded by the college, NOT published catalog data. None
+# are recorded yet: this file existing and saying so is deliberate, so "no
+# rules" is an answer rather than an absence.
+department: null # filled when the first decision is recorded
+programs:
+  - "Pre-Business"
+slots: []

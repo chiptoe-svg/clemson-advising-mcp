@@ -60,14 +60,15 @@ def test_service_layout_present():
 # Backticked kebab-case identifiers in skill docs that are NOT tool names.
 # Each entry needs a justification; an unexplained entry defeats the test.
 NON_TOOL_REFS = {
-    "program-plan",  # scripts/query.py subcommand (gc-curriculum-lookup drives the CLI, not MCP)
+    "program-plan",  # scripts/query.py subcommand (the CLI, not MCP)
     # Skill names, not tools: the 2026-08-31 split has documents cross-reference
     # each other by name ("the method is `advising-method`") — fetched via
     # get-catalog-skill-docs, so they are data for that tool, not tools themselves.
     "advising-method",
-    "pre-business-advising",
     "gc-advisor",
-    "gc-curriculum-lookup",
+    "clemson-course-tools",
+    # Department ids, not tools: the `department` argument to get-department-doc.
+    "pre-business",
     "accounting-advising",
     "economics-advising",
     "financial-management-advising",

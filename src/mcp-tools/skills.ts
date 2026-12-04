@@ -134,20 +134,16 @@ export function buildSkillIndex(
 // the full set explicitly.
 
 /** Skills the public server (8766) may serve. Add a name here to publish it. */
-export const SCHEDULE_SKILLS: readonly string[] = ["clemson-schedule-advising"];
+export const SCHEDULE_SKILLS: readonly string[] = ["clemson-course-tools"];
 
 /**
  * Skills the catalog server (8767) may serve: the department-neutral advising
- * method, catalog usage, and the shared Pre-Business year. DEPARTMENT policy
+ * method, which includes catalog usage and the Pre-Business year. DEPARTMENT policy
  * documents are deliberately NOT here — they moved to the departmental layer
  * (departments/<id>/SKILL.md, served by get-department-doc under the
  * clemson.department scope), so a consumer without that scope never sees them.
  */
-export const CATALOG_SKILLS: readonly string[] = [
-  "advising-method",
-  "gc-curriculum-lookup",
-  "pre-business-advising",
-];
+export const CATALOG_SKILLS: readonly string[] = ["advising-method"];
 
 type SkillExposure = "all" | ReadonlySet<string>;
 
@@ -233,7 +229,7 @@ const getSkillDocs: McpToolDefinition = {
       properties: {
         name: {
           type: "string",
-          description: "Skill name, e.g. 'clemson-schedule-advising'.",
+          description: "Skill name, e.g. 'clemson-course-tools'.",
         },
       },
       required: ["name"],

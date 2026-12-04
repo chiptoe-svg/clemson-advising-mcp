@@ -1,9 +1,9 @@
 ---
-name: clemson-schedule-advising
-description: Use when answering Clemson class-schedule, section, conflict-check, or degree-advising questions with the Clemson advising MCP tools. Indexes the schedule and catalog tools by purpose, gives the standard multi-tool workflows, and records the known limitations. Per-tool parameters live in each tool's own schema — this doc is for which tool to use when, and how they chain.
+name: clemson-course-tools
+description: Use when answering Clemson class-schedule, section, conflict-check, degree-advising or department-scheduling questions with the Clemson course MCP tools. Indexes the schedule and catalog tools by purpose, gives the standard multi-tool workflows, and records the known limitations. Per-tool parameters live in each tool's own schema — this doc is for which tool to use when, and how they chain.
 ---
 
-# Clemson Schedule & Advising
+# Clemson Course Tools
 
 Two MCP servers publish Clemson course data. Both are read-only, both serve
 published Clemson data, and **both require a bearer token** — there is no
@@ -49,6 +49,21 @@ the accepted forms — it is never reported as a term with no data.
 | `get-course-enrollment-history` (admin scope) | ENROLLMENT + capacity per course per term (<=200 courses, <=50 terms) — demand and capacity planning                                                                                                   | Batch the whole question into ONE call; the sibling `get-course-offerings` has counts but no enrollment. CHECK each observed term's `status`: `pre_term` means the snapshot predates the term, so its numbers are registration-in-progress, NOT comparable demand — charting them beside `final` terms invents a cliff. `fill_rate` above 1.0 is real (labs run over cap). Unobserved term = unknown, never zero demand.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `get-schedule-freshness`                      | How old the snapshot is for a term                                                                                                                                                                     | Ask before trusting seat counts. `has_snapshot: false` means that term has not been ingested — it does not mean the term does not exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `list-clemson-terms`                          | Banner term codes                                                                                                                                                                                      | Rarely needed — the search tools default their own term.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+## Department scheduling tools (8766, admin scope)
+
+For building and checking a department's schedule, not for advising. Only keys
+holding the admin scope see them.
+
+| Tool | Use it to… |
+|---|---|
+| `get-department-draft` | A department's whole term as an editable draft — roll last year's same semester forward |
+| `check-schedule-draft` | Problems in a proposed schedule: double-booked rooms or instructors, rooms too small, course groups with no workable combination |
+| `list-course-groups` | A program's course groups (courses taken the same semester), for `check-schedule-draft` and `find-offering-slots` |
+| `find-offering-slots` | Where a course or section could meet without breaking its course groups |
+| `find-free-rooms` | Rooms with nothing booked in a time window, with capacity |
+| `find-schedule-conflicts` | A published term's double bookings for a department |
+| `get-prerequisites` | Prerequisites for a whole subject (or listed courses) in one call |
 
 ## Catalog tools (8767)
 
@@ -177,10 +192,8 @@ per open slot → `check-conflicts` on the candidate set. For lab pairs, confirm
 - **No standalone room tools on the advising surface.** Rooms are the
   `building_room` filter on `search-classes`. A room alone is enough
   (`building_room: "Godfrey 201"`, plus `days` if asked) to list what meets
-  there; read the gaps off that list. Free-room and slot finding
-  (`find-free-rooms`, `find-offering-slots`) and the double-booking report
-  (`find-schedule-conflicts`) exist only for keys holding the admin scope —
-  they are department-scheduling tools, not advising ones.
+  there; read the gaps off that list. `find-free-rooms` and the other
+  department scheduling tools above exist only for admin-scope keys.
   (Instructor tools DO exist — `get-instructor-classes` and
   `get-teaching-load` above — but also only for admin-scope keys; on an
   advising key, `search-classes` with `instructor` answers "who teaches X".)

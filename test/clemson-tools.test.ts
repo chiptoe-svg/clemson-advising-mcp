@@ -74,7 +74,7 @@ test("skill docs tools are exposed and pass the policy gate", () => {
   assert.doesNotThrow(() => assertMcpOperation("host.list_skills"));
   assert.doesNotThrow(() =>
     assertMcpOperation("host.get_skill_docs", {
-      input: { name: "clemson-schedule-advising" },
+      input: { name: "clemson-course-tools" },
     }),
   );
 });

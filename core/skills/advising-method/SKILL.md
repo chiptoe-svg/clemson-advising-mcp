@@ -1,6 +1,6 @@
 ---
 name: advising-method
-description: The department-neutral advising method for every College of Business program served by the Clemson advising MCP tools — how to run a degree audit by hand (with the counting rules that make it correct), check prerequisites, plan a semester, read a pasted DegreeWorks audit, answer gen-ed questions, advise the shared Pre-Business first year, and drive the tools efficiently, including looking up any program's plan, courses and requirements pinned to a catalog year. Department-specific policy lives in each department's own skill (e.g. gc-advisor); this document applies to all of them.
+description: The department-neutral advising method for every College of Business program served by the Clemson advising MCP tools — how to run a degree audit by hand (with the counting rules that make it correct), check prerequisites, plan a semester, read a pasted DegreeWorks audit, answer gen-ed questions, and drive the tools efficiently, including looking up any program's plan, courses and requirements pinned to a catalog year. Department-specific policy lives in each department's own skill (e.g. gc-advisor); this document applies to all of them.
 ---
 
 # Advising Method
@@ -9,7 +9,8 @@ How to answer advising questions from the catalog and schedule tools, for any
 program they serve. Never answer from memory — the catalog data is
 authoritative. Department policy (internship rules, approval workflows,
 department scheduling lore) is deliberately NOT here: fetch the department's own
-skill document alongside this one.
+document with `get-department-doc` alongside this one — `pre-business` for a
+first-year business student (see Pre-Business below).
 
 ---
 
@@ -108,6 +109,10 @@ Every answer is pinned to a catalog year.
    substitute one.
 3. "Most recent" means the latest year from that list.
 4. Use one year in **every** subsequent call. Do not mix years.
+5. Confirm the **program**. A first-year student heading for Accounting,
+   Economics (BS), Financial Management, Management or Marketing is in
+   **Pre-Business**, not the major: use `program: "Pre-Business"` and fetch the
+   `pre-business` department document before answering.
 
 ---
 
@@ -115,7 +120,8 @@ Every answer is pinned to a catalog year.
 
 When a student shares their completed courses and asks what they still need:
 
-1. Call `get-program-plan` for their program and catalog year.
+1. Call `get-program-plan` for their program and catalog year (`Pre-Business`
+   for a student who has not yet declared one of the five business majors).
 2. Walk every item in every group:
    - **`fixed_course`**: satisfied if `course_code` is in the completed list.
    - **`choice`**: satisfied if **any** code in `one_of` is in the completed list.
@@ -248,30 +254,14 @@ of 29 records. Common, not an edge case.
 
 ---
 
-## Pre-Business (the five business majors' shared first year)
+## Pre-Business
 
 **No student starts in Accounting, Economics (BS), Financial Management,
-Management or Marketing.** Every one is admitted as **Pre-Business**, completes
-the shared freshman core, and declares the major on meeting the threshold
-below. "A freshman in Marketing" is a Pre-Business freshman *heading for*
-Marketing: plan their first year from `get-program-plan` with
-`program: "Pre-Business"` (stored for the last four catalog years), not the
-major's plan, whose freshman terms are labelled `Pre-Business Freshman/…`. This
-is those five only — **Economics BA, Graphic Communications and Packaging
-Science are direct-entry**, with no Pre-Business block. Casual inquiry; no
-DegreeWorks audit needed.
-
-- **What to take**: the plan's two semesters — fixed courses, the MATH-sequence
-  choice, the slots. A `choice` with a slot alternative (e.g. "ACCT 2010 **or**
-  the South Carolina REACH Act Requirement") — present both, quote the footnote.
-- **Which MATH sequence**: the `MATH …` choice items' `footnote_refs` point to
-  the sequence rules; quote them (Economics differs).
-- **When to declare**: the program `description` carries the policy — freshman
-  core complete plus a Clemson GPA of **2.0** (Accounting, Economics, Financial
-  Management, Management) or **3.0** (Marketing); change of major needs 12 hrs,
-  the approved MATH sequence, ECON 2110 or 2120, and a 2.5 GPA.
-- **Use the student's own catalog year**: the social-science and
-  oral-communication requirements changed across years.
+Management or Marketing**: every one enters as Pre-Business and declares later.
+Economics BA, Graphic Communications and Packaging Science are direct-entry.
+For a Pre-Business student, fetch `get-department-doc` with
+`{department: "pre-business"}` — the first-year plan, the MATH-sequence choice
+and the major-declaration thresholds.
 
 ---
 

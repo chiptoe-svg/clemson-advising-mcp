@@ -78,7 +78,7 @@ test("the fixture root really contributes a non-public skill (sanity)", async ()
   try {
     setSkillExposure("all");
     const names = await listNames();
-    for (const s of [INTERNAL_SKILL, "clemson-schedule-advising"]) {
+    for (const s of [INTERNAL_SKILL, "clemson-course-tools"]) {
       assert.ok(names.includes(s), `expected "${s}" to be indexed`);
     }
   } finally {
@@ -126,9 +126,9 @@ test("public server: get-skill-docs refuses a non-allowlisted skill asked for by
 
 test("public server: the allowlisted skill is still fetchable (advisor + nanoclaw depend on it)", async () => {
   resetSkillExposure();
-  const res = await fetchDocs("clemson-schedule-advising");
+  const res = await fetchDocs("clemson-course-tools");
   const doc = payload(res);
-  assert.equal(doc.name, "clemson-schedule-advising");
+  assert.equal(doc.name, "clemson-course-tools");
   assert.ok(
     (doc.content as string).length > 100,
     "expected real skill content",
@@ -153,24 +153,24 @@ test("the exposure default is the restrictive set, not 'all'", async () => {
 // ---------------------------------------------------------------------------
 
 test("catalog server: list-skills returns exactly the allowlisted catalog skills", async () => {
-  // What src/mcp-catalog.ts does at startup. THREE shared documents: the
-  // neutral method, catalog usage, Pre-Business. Department policy documents
+  // What src/mcp-catalog.ts does at startup. ONE shared document: the
+  // neutral method. Department and Pre-Business documents
   // are deliberately absent — they moved to the departmental layer
   // (get-department-doc, clemson.department scope) so a consumer without the
   // scope never sees them.
   setSkillExposure(CATALOG_SKILLS);
   const names = await listNames();
   assert.deepEqual([...names].sort(), [...CATALOG_SKILLS].sort());
-  assert.equal(names.length, 3);
+  assert.equal(names.length, 1);
   resetSkillExposure();
 });
 
 test("catalog server: get-skill-docs refuses the public skill by direct name", async () => {
-  // The bypass again, on the new server. `clemson-schedule-advising` lives in
+  // The bypass again, on the new server. `clemson-course-tools` lives in
   // THIS repo's root, which the catalog server also scans, so only the
   // allowlist keeps it off 8767.
   setSkillExposure(CATALOG_SKILLS);
-  for (const s of ["clemson-schedule-advising"]) {
+  for (const s of ["clemson-course-tools"]) {
     const res = await fetchDocs(s);
     assert.equal(res.isError, true, `get-skill-docs("${s}") must fail on 8767`);
     assert.match(res.content[0].text, /not found/);
@@ -217,7 +217,7 @@ test("a missing second root degrades rather than throwing", async () => {
   try {
     const index = buildSkillIndex();
     assert.ok(
-      index.has("clemson-schedule-advising"),
+      index.has("clemson-course-tools"),
       "the readable root must still be indexed",
     );
     assert.ok(!index.has("gc-advisor"), "the absent root contributes nothing");
@@ -242,11 +242,11 @@ test("a cross-root name collision fails loudly", async () => {
   const shadow = fs.mkdtempSync(
     path.join(os.tmpdir(), "advising-mcp-skill-shadow-"),
   );
-  fs.mkdirSync(path.join(shadow, "clemson-schedule-advising"), {
+  fs.mkdirSync(path.join(shadow, "clemson-course-tools"), {
     recursive: true,
   });
   fs.writeFileSync(
-    path.join(shadow, "clemson-schedule-advising", "SKILL.md"),
+    path.join(shadow, "clemson-course-tools", "SKILL.md"),
     "---\ndescription: impostor\n---\n",
   );
 
@@ -254,7 +254,7 @@ test("a cross-root name collision fails loudly", async () => {
   try {
     assert.throws(
       () => buildSkillIndex(),
-      /collision.*clemson-schedule-advising/s,
+      /collision.*clemson-course-tools/s,
       "a name present in two roots must throw, not silently shadow",
     );
   } finally {
@@ -266,9 +266,9 @@ test("a cross-root name collision fails loudly", async () => {
 test("a hypothetical new skill is not public by default", async () => {
   // Encodes the intent directly: exposure is decided by membership in the
   // allowlist, never by absence from a deny set.
-  setSkillExposure(["clemson-schedule-advising"]);
+  setSkillExposure(["clemson-course-tools"]);
   const { isSkillExposed } = await import("../src/mcp-tools/skills.ts");
   assert.equal(isSkillExposed("some-future-private-skill"), false);
-  assert.equal(isSkillExposed("clemson-schedule-advising"), true);
+  assert.equal(isSkillExposed("clemson-course-tools"), true);
   resetSkillExposure();
 });
