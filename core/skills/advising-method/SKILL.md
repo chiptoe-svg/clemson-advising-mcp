@@ -22,12 +22,13 @@ skill document alongside this one.
 | `get-program-plan` | Full degree plan for a program + catalog year (groups → items → footnotes) |
 | `get-requirement-rules` | Named requirement slots with explicit courses, advisor additions/denials, wildcards |
 | `get-gen-ed` | 6 gen-ed categories with min credits and allowed course lists; Arts and Humanities carries `subcategories` (Literature / Non-Literature) |
-| `get-course` | One course's catalog entry (title, credits, description, `prereq_text`, coreqs) plus `prerequisite_for` — the courses whose prerequisite names it |
+| `get-course` | One course's catalog entry (title, credits, description, prerequisite, coreqs) plus `prerequisite_for` — the courses whose prerequisite names it |
 | `get-program-graph` | **Planning in one call**: a program + catalog year as a graph — requirements, planned courses with structured prerequisite rules, `min_prior_terms`, seasons, `critical_path`; with `completed_courses` a per-course status |
 | `what-if-plan` | **Plan changes, computed**: delay or move a course, skip a term — which courses move, to when, why, and whether graduation slips |
 | `list-courses` | Courses by subject and/or number range (current inventory) — resolves wildcard rows like `MGT @` or `ACCT 3000:3999` |
 | `get-program-requirements` | What a minor or certificate requires |
-| `get-course-details` | (schedule server) catalog info incl. prereqs/coreqs and `prerequisite_for` by `course_code`, or one live section by `crn` |
+| `get-course-details` | (schedule server) catalog info incl. prereqs/coreqs, `prerequisite_for` and the course profile by `course_code`, or one live section by `crn` |
+| `search-courses` | (schedule server) courses by topic or meaning, filtered by requirement, term and open seats |
 
 The catalog tools take canonical **`program`** + **`catalog_year`** keys and echo
 the resolved pair back in every response — check the echo. A call with no
@@ -88,8 +89,10 @@ them.
 ```
 
 **`get-course-details`** with `course_code` returns `null` if the code isn't in
-the DB. `prereq_parsed` is a list of `"DEPT NNNN"` codes extracted from
-`prereq_text`. It adds a `coreqs` array; absent means none. Each coreq carries a
+the DB. Its prerequisite is `prereq_rule` (`"None"` = none) — when that is
+present `prereq_text` and `prereq_parsed` are absent, which is NOT "no
+prerequisites". Without it, `prereq_text` is the catalog wording and
+`prereq_parsed` the `"DEPT NNNN"` codes in it. It adds a `coreqs` array; absent means none. Each coreq carries a
 `source`: `catalog_coreq` is authoritative, `inferred_from_description` was
 guessed from prose — say so rather than stating it as fact.
 
@@ -151,10 +154,15 @@ For a course in the student's plan, prefer `get-program-graph` (below): its
 cannot. For any other course:
 
 1. Call `get-course-details` with `course_code` (format: `"MKT 3010"`).
-2. If `prereq_parsed` is non-empty, check those codes against the completed list.
-3. If `prereq_text` is set but `prereq_parsed` is empty, quote `prereq_text`
-   verbatim — it may hold prose conditions (grade minimums, consent) that could
-   not be auto-parsed. Do not report the student ineligible on an unparsed rule.
+2. If `prereq_rule` is present, it is the prerequisite: check the completed
+   courses against it and state it plainly. `"None"` means none. If
+   `prereq_differs` is set, give `prereq_note` (the catalog's wording) only
+   when the student asks or disputes the rule.
+3. Otherwise read `prereq_text`; a `review_note` is a reviewer's correction —
+   follow it and say it. Check the `prereq_parsed` codes, but quote
+   `prereq_text` verbatim when it says more than a course list (an OR, a grade
+   minimum, consent) — never report the student ineligible on wording you could
+   not check. Neither field means no prerequisite is listed.
 4. A `null` return means the code isn't in the DB — say so and ask the student
    to double-check the code.
 
@@ -180,7 +188,8 @@ lists everything further down.
      test score), and early.
    - `not_eligible` — a prerequisite is missing.
    - `undetermined` — the rule's wording could not be structured: read
-     `unresolved` / `prereq_text` verbatim; never round it to eligible.
+     `unresolved` and `prereq` (or `prereq_text`) verbatim; never round it to
+     eligible.
    Say every `assumes` item out loud ("this assumes a C or better in ACCT
    2010"). `coreqs` go in the same term.
 3. "Can X wait?" — read X's `slack` (terms it can slip; 0 = it cannot).
