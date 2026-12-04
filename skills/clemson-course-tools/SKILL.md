@@ -149,8 +149,10 @@ with no section (`courses_not_offered`). Don't call the requirement tools or
 `search-classes` first. Only a client without the catalog server does it in two
 steps: the requirement's courses, then ONE `search-classes { courses, term }`.
 
-**A course about a topic** — `search-courses { query, requirement, kind: "both" }`
-→ `search-classes { courses }` → `get-course-details { course_code, include }`.
+**A course about a topic** — for a requirement in a term,
+`find-requirement-sections { requirement, query }`; otherwise
+`search-courses { query, kind: "both" }` → `search-classes { courses }` →
+`get-course-details { course_code, include }`.
 
 **Full advising session**
 `get-program-plan` (identify open slots) → `get-requirement-rules`

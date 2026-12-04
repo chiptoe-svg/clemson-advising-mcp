@@ -502,7 +502,7 @@ const EXPECTED_DESCRIPTION =
   "ns both lists — and program, which has no default; omit it only for a gen-ed area (answered for any major, applies_to) or a requirement one program alone has (program_inferred). Optional: catalog_y" +
   "ear (defaults to the program's latest), completed_courses, fits_around" +
   "_crns, days, no_meeting_before, no_meeting_after, exclude_days, open_s" +
-  "eats_only, subjects (narrow to subject codes). Answers list whole COUR" +
+  "eats_only, subjects (narrow to subject codes), query (topic words). Answers list whole COUR" +
   "SES, ranked — prerequisites met first, then those that unlock more of " +
   "the program's later planned courses (unlocks), then open seats; also_c" +
   "ounts_for only breaks ties (double_counting_policy quotes and links " +

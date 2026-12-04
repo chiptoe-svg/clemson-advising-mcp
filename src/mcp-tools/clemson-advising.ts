@@ -45,6 +45,11 @@ import {
 } from "../registrar-sections.js";
 import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
 import { matchSlot } from "../requirement-names.js";
+import { searchCourses } from "../course-search.js";
+import { semanticSearch } from "../course-semantic.js";
+
+/** Topic narrowing by meaning keeps this many of the closest courses. */
+const QUERY_MEANING_TOP = 8;
 import {
   CATALOG_YEAR_ARG_DESCRIPTION,
   NAME_ALIAS_DESCRIPTION,
@@ -340,7 +345,7 @@ export function makeFindRequirementSections(
         "has (program_inferred). Optional: catalog_year (defaults to the " +
         "program's latest), completed_courses, fits_around_crns, days, " +
         "no_meeting_before, no_meeting_after, exclude_days, open_seats_only, " +
-        "subjects (narrow to subject codes). Answers list whole COURSES, " +
+        "subjects (narrow to subject codes), query (topic words). Answers list whole COURSES, " +
         "ranked — prerequisites met first, then those that unlock more of " +
         "the program's later planned courses (unlocks), then open seats; " +
         "also_counts_for only breaks ties (double_counting_policy quotes " +
@@ -448,6 +453,13 @@ export function makeFindRequirementSections(
             description:
               'Optional subject codes to narrow the requirement to, e.g. ["ENGL", "SPAN"].',
           },
+          query: {
+            type: "string",
+            description:
+              "Optional topic words ('packaging', 'a design element'): only " +
+              "the requirement's courses about it — by their words, else the " +
+              "closest few by meaning.",
+          },
           concentration: {
             type: "string",
             description:
@@ -547,6 +559,10 @@ export function makeFindRequirementSections(
             .map((x) => x.trim().toUpperCase())
         : [];
 
+      const query =
+        typeof args.query === "string" && args.query.trim()
+          ? args.query.trim()
+          : undefined;
       const appliedConstraints: Record<string, unknown> = {};
       if (catalogYear) appliedConstraints.catalog_year = catalogYear;
       if (fitsAroundCrns) appliedConstraints.fits_around_crns = fitsAroundCrns;
@@ -658,6 +674,7 @@ export function makeFindRequirementSections(
             catalogYear ?? getCatalogYearLabelForProgram(schedDb, programId);
 
           if (subjects.length > 0) appliedConstraints.subjects = subjects;
+          if (query) appliedConstraints.query = query;
           rule = getRequirementRule(schedDb, programId, requirement);
           // A loose slot name ("specialty area", "the specialty-area box")
           // that fits exactly one of the program's slots (2026-12-04).
@@ -823,7 +840,7 @@ export function makeFindRequirementSections(
         // no_meeting_before/after/open_seats_only) is applied identically on
         // every call, reusing the engine's SQL + day/time/fit logic verbatim
         // instead of re-deriving it here.
-        const candidates =
+        let candidates =
           subjects.length > 0
             ? rule.explicit_courses.filter((c) =>
                 subjects.includes(
@@ -831,6 +848,41 @@ export function makeFindRequirementSections(
                 ),
               )
             : rule.explicit_courses;
+        // A topic narrows the requirement's courses (Chip, 2026-12-04):
+        // those whose text uses the words, else the closest few by meaning.
+        const queryNotes: string[] = [];
+        if (query && candidates.length > 0) {
+          const pool = candidates.map((c) =>
+            c.trim().replace(/\s+/, " ").toUpperCase(),
+          );
+          let about = searchCourses({ query, pool, limit: pool.length })
+            .results.filter((r) => r.match)
+            .map((r) => r.code);
+          // A list no longer than what meaning search keeps is read whole.
+          if (about.length === 0 && pool.length > QUERY_MEANING_TOP) {
+            try {
+              const r = await semanticSearch({
+                query,
+                kind: "both",
+                pool,
+                limit: QUERY_MEANING_TOP,
+              });
+              about = r.results.map((h) => h.code);
+              if (about.length)
+                queryNotes.push(
+                  `No course of this requirement uses the words "${query}"; ` +
+                    `these are the ${about.length} closest by meaning — read them.`,
+                );
+            } catch {
+              /* meaning search unavailable: the words decided */
+            }
+          }
+          if (about.length === 0)
+            queryNotes.push(
+              `No course of this requirement is about "${query}".`,
+            );
+          candidates = about;
+        }
         const merged: EngineSection[] = [];
         const tagNames: Record<string, string> = {};
         const unparseableCourses: string[] = [];
@@ -916,7 +968,7 @@ export function makeFindRequirementSections(
         }
         merged.sort((a, b) => b.seatsAvailable - a.seatsAvailable);
 
-        const noteParts: string[] = [];
+        const noteParts: string[] = [...queryNotes];
         if (unparseableCourses.length > 0) {
           noteParts.push(
             `${unparseableCourses.length} course code(s) in this requirement's list ` +

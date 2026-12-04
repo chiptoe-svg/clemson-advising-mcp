@@ -49,6 +49,9 @@ const SLOT = "GC Technical";
       VALUES (1, 1, 501, '${PROGRAM}', 'major');
     INSERT INTO requirement_rule (program_id, slot_type, rule) VALUES
       (1, '${SLOT}', '{"slot_type":"${SLOT}","total_credits":6,"explicit_courses":["GC 4070"],"raw_text":"t"}');
+    INSERT INTO course (code, subject, number, title, description) VALUES
+      ('HIST 3210', 'HIST', '3210', 'History of Printing', 'The printing press and the book trade.'),
+      ('MKT 3030', 'MKT', '3030', 'Global Marketing', 'Selling across borders.');
   `);
   db.close();
 }
@@ -327,4 +330,16 @@ test("a requirement no program has still asks for the program", async () => {
   const r = await noProgram("Underwater Basketweaving");
   assert.equal(r.isError, true);
   assert.match(text(r), /program is required/);
+});
+
+test("query narrows the requirement's courses to those about the topic", async () => {
+  const b = await ok("Global Challenges", { query: "printing" });
+  assert.deepEqual(courses(b), ["HIST3210"]);
+  assert.equal(b.applied_constraints.query, "printing");
+});
+
+test("a query no requirement course matches says so and lists nothing", async () => {
+  const b = await ok("Global Challenges", { query: "basketweaving" });
+  assert.deepEqual(b.sections, []);
+  assert.match(b.note, /basketweaving/);
 });
