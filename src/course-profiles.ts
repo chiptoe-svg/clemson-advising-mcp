@@ -114,6 +114,18 @@ export const TOPIC_COURSES: ReadonlySet<string> = new Set([
   "GC 3990",
   "GC 4900",
   "GC 4990",
+  // Honors seminars: each section is its own seminar (Chip, 2026-12-04:
+  // "these are like MKT 4950").
+  "HON 1900",
+  "HON 1910",
+  "HON 1920",
+  "HON 1950",
+  "HON 1960",
+  "HON 2030",
+  "HON 2200",
+  "HON 2210",
+  "HON 2220",
+  "HON 2230",
 ]);
 
 /** A catalog title that marks a topics course: each section may be a
@@ -140,6 +152,10 @@ const GENERIC = new Set([
   "in",
   "of",
   "and",
+  "honors",
+  "seminar",
+  "first",
+  "year",
 ]);
 
 /** The topic a profile's title names, or "" when it is only the course's

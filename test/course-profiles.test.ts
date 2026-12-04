@@ -651,3 +651,26 @@ test("Advising notes are their own part", () => {
   assert.match(p.parts.advising!, /### Advising notes\n\n- Seats are tight\./);
   assert.doesNotMatch(p.parts.other ?? "", /Seats are tight/);
 });
+
+test("Honors seminars are topics courses: each seminar on its own, 'Honors Seminar' the whole course's", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["HON 2210"]);
+  const titles = new Map([["HON 2210", "Studies in Literature"]]);
+  put(
+    src,
+    "HON-2210-a-representative-syllabus.md",
+    titled("# HON 2210: Auschwitz and After"),
+  );
+  put(
+    src,
+    "HON-2210-b-representative-syllabus.md",
+    titled("# HON 2210: Honors Seminar"),
+  );
+  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known, titles });
+  assert.deepEqual(r.filed.sort(), [
+    "HON 2210",
+    "HON 2210: Auschwitz and After",
+  ]);
+  assert.ok(fs.existsSync(path.join(dest, "HON-2210--auschwitz-and-after.md")));
+  assert.ok(fs.existsSync(path.join(dest, "HON-2210.md")));
+});
