@@ -295,3 +295,36 @@ test("a concentration not held is an error naming those held", async () => {
   assert.equal(r.isError, true);
   assert.match(text(r), /Held: .*Test Printing/);
 });
+
+// One front door (Chip, 2026-12-04): no program needed when the answer
+// does not depend on one, or when only one program has the requirement.
+async function noProgram(requirement: string) {
+  return (await findRequirementSections.handler({
+    requirement,
+    term: TERM,
+  })) as CallToolResult;
+}
+
+test("a gen-ed area without a program answers from Banner's tags, for any major", async () => {
+  const r = await noProgram("Global Challenges");
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.equal(b.program, null);
+  assert.deepEqual(courses(b), ["HIST3210", "MKT3030"]);
+  assert.match(b.applies_to, /any major/i);
+});
+
+test("a requirement only one program has names that program and says so", async () => {
+  const r = await noProgram("GC Technical");
+  assert.equal(r.isError, undefined, text(r));
+  const b = JSON.parse(text(r));
+  assert.equal(b.program, PROGRAM);
+  assert.equal(b.program_inferred, true);
+  assert.deepEqual(courses(b), ["GC4070"]);
+});
+
+test("a requirement no program has still asks for the program", async () => {
+  const r = await noProgram("Underwater Basketweaving");
+  assert.equal(r.isError, true);
+  assert.match(text(r), /program is required/);
+});

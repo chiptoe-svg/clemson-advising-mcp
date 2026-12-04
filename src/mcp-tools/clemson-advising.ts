@@ -15,7 +15,16 @@
 import Database from "better-sqlite3";
 
 import { CATALOG_DB } from "../config-mcp.js";
-import { openScheduleDb, getScheduleDbMeta } from "../clemson-schedule-db.js";
+import {
+  attributesRecorded,
+  openScheduleDb,
+  getScheduleDbMeta,
+} from "../clemson-schedule-db.js";
+import { GEN_ED_AREAS, genEdAreaOf } from "../gen-ed-areas.js";
+import {
+  programsWithRequirement,
+  requirementIndex,
+} from "../program-inference.js";
 import { querySectionsEngine, type EngineSection } from "./section-query.js";
 import { resolveTerm } from "../term-resolve.js";
 import {
@@ -326,7 +335,9 @@ export function makeFindRequirementSections(
         "listed are those whose course CAN count by the registrar's rule, " +
         "gen-ed tags from Banner, with maybe_count for courses the data " +
         "cannot decide; an unknown name returns both lists — and program, " +
-        "which has no default. Optional: catalog_year (defaults to the " +
+        "which has no default; omit it only for a gen-ed area (answered " +
+        "for any major, applies_to) or a requirement one program alone " +
+        "has (program_inferred). Optional: catalog_year (defaults to the " +
         "program's latest), completed_courses, fits_around_crns, days, " +
         "no_meeting_before, no_meeting_after, exclude_days, open_seats_only, " +
         "subjects (narrow to subject codes). Answers list whole COURSES, " +
@@ -487,8 +498,11 @@ export function makeFindRequirementSections(
         );
       }
 
-      const programName = resolveProgramArg(args);
-      if (!programName) return err(missingProgramMessage());
+      let programName = resolveProgramArg(args);
+      // No program (Chip, 2026-12-04): a gen-ed area is answered for any
+      // major from Banner's tags; any other name is looked for among the
+      // programs, inferred when only one has it.
+      const anyMajorArea = programName ? null : genEdAreaOf(requirement);
 
       const catalogYear = resolveCatalogYearArg(args) ?? undefined;
 
@@ -558,146 +572,212 @@ export function makeFindRequirementSections(
         // ATTACH the catalog DB so we can query it alongside the schedule.
         schedDb.prepare("ATTACH DATABASE ? AS catalog").run(CATALOG_DB);
 
-        const programId = catalogYear
-          ? getProgramIdForCatalogYear(schedDb, programName, catalogYear)
-          : getLatestProgramId(schedDb, programName);
-        if (programId === null) {
-          return err(
-            catalogYear
-              ? `Program "${programName}" not found for catalog year "${catalogYear}" in catalog.db. ` +
-                  "Check the year and name with get-program-plan, or omit catalog_year for the latest."
-              : `Program "${programName}" not found in catalog.db. ` +
-                  "Check the name with get-program-plan.",
+        let programInferred = false;
+        if (!programName && !anyMajorArea) {
+          const index = requirementIndex(schedDb);
+          const progs = programsWithRequirement(
+            requirement,
+            index.slots,
+            index.dw,
           );
+          if (progs.length === 0) return err(missingProgramMessage());
+          if (progs.length > 1)
+            return err(
+              `Which program? "${requirement}" is a requirement of ` +
+                `${progs.length} programs: ${progs.slice(0, 12).join("; ")}` +
+                `${progs.length > 12 ? "; …" : ""}. Pass program.`,
+            );
+          programName = progs[0];
+          programInferred = true;
         }
+        // Said on every answer, so the model neither guesses nor re-asks.
+        const frontDoor = {
+          ...(programInferred
+            ? {
+                program_inferred: true,
+                program_note: `${programName} is the only program with this requirement, so it was assumed.`,
+              }
+            : {}),
+          ...(anyMajorArea
+            ? {
+                applies_to:
+                  `Any major: these courses carry Banner's ${GEN_ED_AREAS[anyMajorArea]} ` +
+                  "tag this term. Only a program that names its own courses " +
+                  "for this area (e.g. GC's Global Challenges) narrows it — " +
+                  "pass program for that.",
+              }
+            : {}),
+        };
 
-        // The year the answer is actually built from, echoed on every response
-        // so the caller never has to guess which catalog it got.
-        const resolvedYear =
-          catalogYear ?? getCatalogYearLabelForProgram(schedDb, programId);
-
-        if (subjects.length > 0) appliedConstraints.subjects = subjects;
-        let rule = getRequirementRule(schedDb, programId, requirement);
-        // A loose slot name ("specialty area", "the specialty-area box")
-        // that fits exactly one of the program's slots (2026-12-04).
-        if (!rule) {
-          const slots = (
-            schedDb
-              .prepare(
-                "SELECT DISTINCT slot_type FROM requirement_rule_effective WHERE program_id = ?",
-              )
-              .all(programId) as { slot_type: string }[]
-          ).map((r) => r.slot_type);
-          const m = matchSlot(slots, requirement);
-          if (m && "slot" in m) {
-            rule = getRequirementRule(schedDb, programId, m.slot);
-            if (rule) requirement = m.slot;
-          }
-        }
-        // Not a catalog slot: try the program's Degree Works requirements
-        // (2026-12-02) — "Arts and Humanities (Literature)", an id, a group.
+        let resolvedYear: string | null = null;
+        let rule: RequirementRule | null = null;
         let registrar:
           Extract<RegistrarLookup, { kind: "found" }>["info"] | null = null;
-        let registrarLabels: string[] = [];
-        let registrarHeld = true;
-        let concentrationsHeld: string[] = [];
         let alsoCounts = new Map<string, string[]>();
-        if (!rule && resolvedYear) {
-          const found = registrarRequirementCourses(
-            schedDb,
-            term,
-            programName,
-            resolvedYear,
-            requirement,
-            subjects,
-            typeof args.concentration === "string" && args.concentration.trim()
-              ? args.concentration.trim()
-              : undefined,
-          );
-          if (found.kind === "error") return err(found.message);
-          if (found.kind === "open")
-            return okJson({
-              term,
-              program: programName,
-              catalog_year: resolvedYear,
-              requirement: found.label,
-              open_rule: true,
-              accepts: found.accepts,
-              next:
-                (found.hasExcept
-                  ? "A course in that range counts unless it is one of the exceptions named. "
-                  : "Any such course counts. ") +
-                'Name subjects (e.g. subjects: ["ENGL"]) to see sections; days ' +
-                "or times alone are not enough to list them.",
-              _source: "Clemson Degree Works rules (What-If export)",
-            });
-          if (found.kind === "found") {
-            registrar = found.info;
-            alsoCounts = found.alsoCountsFor;
-            rule = {
-              slot_type: found.info.label,
-              // A class-count rule has no credit total: null, never 0
-              // (review minor; need + unit carry it).
-              total_credits:
-                found.info.unit === "credits"
-                  ? (found.info.need ?? null)
-                  : null,
-              explicit_courses: found.courses,
-              raw_text: "",
-            };
-          } else {
-            registrarLabels = found.labels;
-            registrarHeld = found.held;
-            concentrationsHeld = found.concentrations;
+        if (!programName) {
+          const area = anyMajorArea as string;
+          if (!attributesRecorded(schedDb))
+            return err(
+              `Section tags are not recorded for term ${term}, so a gen-ed ` +
+                "area cannot be answered without a program. Pass program.",
+            );
+          const tagged = (
+            schedDb
+              .prepare(
+                "SELECT DISTINCT s.subject_course AS c FROM sections s " +
+                  "WHERE EXISTS (SELECT 1 FROM section_attributes a WHERE " +
+                  "a.crn = s.crn AND a.term = s.term AND UPPER(a.code) = ?) " +
+                  "ORDER BY 1",
+              )
+              .all(area) as { c: string }[]
+          ).map((r) => r.c.replace(/^([A-Z]+)\s*(\d)/, "$1 $2"));
+          requirement = GEN_ED_AREAS[area];
+          rule = {
+            slot_type: requirement,
+            total_credits: null,
+            explicit_courses: tagged,
+            raw_text: "",
+          };
+        } else {
+          const programId = catalogYear
+            ? getProgramIdForCatalogYear(schedDb, programName, catalogYear)
+            : getLatestProgramId(schedDb, programName);
+          if (programId === null) {
+            return err(
+              catalogYear
+                ? `Program "${programName}" not found for catalog year "${catalogYear}" in catalog.db. ` +
+                    "Check the year and name with get-program-plan, or omit catalog_year for the latest."
+                : `Program "${programName}" not found in catalog.db. ` +
+                    "Check the name with get-program-plan.",
+            );
           }
-        }
-        if (!rule) {
-          // Unknown slot — the discriminator redirect: list the valid slot
-          // names inline (from gc_advisor's req-rules bridge) rather than
-          // making the caller round-trip to get-requirement-rules itself.
-          const yearLabel = resolvedYear;
-          let validSlots: string[] = [];
-          try {
-            const rows = (await getReqRules(
-              yearLabel ?? "",
-              programName,
-            )) as unknown;
-            if (Array.isArray(rows)) {
-              validSlots = rows
-                .map((r) =>
-                  r &&
-                  typeof r === "object" &&
-                  typeof (r as { slot_type?: unknown }).slot_type === "string"
-                    ? (r as { slot_type: string }).slot_type
-                    : null,
-                )
-                .filter((s): s is string => s !== null);
-            }
-          } catch {
-            // gc_advisor unreachable — fall through with an empty valid-slot
-            // list rather than failing the whole call with a subprocess error.
-          }
-          return err(
-            `Unknown requirement "${requirement}" for program "${programName}"` +
-              `${yearLabel ? ` (${yearLabel})` : ""}. ` +
-              (validSlots.length > 0
-                ? `Valid requirement slots: ${validSlots.join(", ")}.`
-                : "No requirement slots could be found for this program/catalog year.") +
-              (registrarLabels.length > 0
-                ? ` Degree Works requirements: ${registrarLabels.join("; ")}.`
-                : "") +
-              (concentrationsHeld.length > 0
-                ? " A concentration's requirements need concentration: " +
-                  `${concentrationsHeld.join("; ")}.`
-                : "") +
-              (registrarHeld
-                ? ""
-                : ` No Degree Works rules are held for ${programName}` +
-                  `${yearLabel ? ` ${yearLabel}` : ""}, so only the catalog's ` +
-                  "named requirement slots and the plan's gen-ed slots work."),
-          );
-        }
 
+          // The year the answer is actually built from, echoed on every response
+          // so the caller never has to guess which catalog it got.
+          resolvedYear =
+            catalogYear ?? getCatalogYearLabelForProgram(schedDb, programId);
+
+          if (subjects.length > 0) appliedConstraints.subjects = subjects;
+          rule = getRequirementRule(schedDb, programId, requirement);
+          // A loose slot name ("specialty area", "the specialty-area box")
+          // that fits exactly one of the program's slots (2026-12-04).
+          if (!rule) {
+            const slots = (
+              schedDb
+                .prepare(
+                  "SELECT DISTINCT slot_type FROM requirement_rule_effective WHERE program_id = ?",
+                )
+                .all(programId) as { slot_type: string }[]
+            ).map((r) => r.slot_type);
+            const m = matchSlot(slots, requirement);
+            if (m && "slot" in m) {
+              rule = getRequirementRule(schedDb, programId, m.slot);
+              if (rule) requirement = m.slot;
+            }
+          }
+          // Not a catalog slot: try the program's Degree Works requirements
+          // (2026-12-02) — "Arts and Humanities (Literature)", an id, a group.
+          let registrarLabels: string[] = [];
+          let registrarHeld = true;
+          let concentrationsHeld: string[] = [];
+          if (!rule && resolvedYear) {
+            const found = registrarRequirementCourses(
+              schedDb,
+              term,
+              programName,
+              resolvedYear,
+              requirement,
+              subjects,
+              typeof args.concentration === "string" &&
+                args.concentration.trim()
+                ? args.concentration.trim()
+                : undefined,
+            );
+            if (found.kind === "error") return err(found.message);
+            if (found.kind === "open")
+              return okJson({
+                term,
+                program: programName,
+                ...frontDoor,
+                catalog_year: resolvedYear,
+                requirement: found.label,
+                open_rule: true,
+                accepts: found.accepts,
+                next:
+                  (found.hasExcept
+                    ? "A course in that range counts unless it is one of the exceptions named. "
+                    : "Any such course counts. ") +
+                  'Name subjects (e.g. subjects: ["ENGL"]) to see sections; days ' +
+                  "or times alone are not enough to list them.",
+                _source: "Clemson Degree Works rules (What-If export)",
+              });
+            if (found.kind === "found") {
+              registrar = found.info;
+              alsoCounts = found.alsoCountsFor;
+              rule = {
+                slot_type: found.info.label,
+                // A class-count rule has no credit total: null, never 0
+                // (review minor; need + unit carry it).
+                total_credits:
+                  found.info.unit === "credits"
+                    ? (found.info.need ?? null)
+                    : null,
+                explicit_courses: found.courses,
+                raw_text: "",
+              };
+            } else {
+              registrarLabels = found.labels;
+              registrarHeld = found.held;
+              concentrationsHeld = found.concentrations;
+            }
+          }
+          if (!rule) {
+            // Unknown slot — the discriminator redirect: list the valid slot
+            // names inline (from gc_advisor's req-rules bridge) rather than
+            // making the caller round-trip to get-requirement-rules itself.
+            const yearLabel = resolvedYear;
+            let validSlots: string[] = [];
+            try {
+              const rows = (await getReqRules(
+                yearLabel ?? "",
+                programName,
+              )) as unknown;
+              if (Array.isArray(rows)) {
+                validSlots = rows
+                  .map((r) =>
+                    r &&
+                    typeof r === "object" &&
+                    typeof (r as { slot_type?: unknown }).slot_type === "string"
+                      ? (r as { slot_type: string }).slot_type
+                      : null,
+                  )
+                  .filter((s): s is string => s !== null);
+              }
+            } catch {
+              // gc_advisor unreachable — fall through with an empty valid-slot
+              // list rather than failing the whole call with a subprocess error.
+            }
+            return err(
+              `Unknown requirement "${requirement}" for program "${programName}"` +
+                `${yearLabel ? ` (${yearLabel})` : ""}. ` +
+                (validSlots.length > 0
+                  ? `Valid requirement slots: ${validSlots.join(", ")}.`
+                  : "No requirement slots could be found for this program/catalog year.") +
+                (registrarLabels.length > 0
+                  ? ` Degree Works requirements: ${registrarLabels.join("; ")}.`
+                  : "") +
+                (concentrationsHeld.length > 0
+                  ? " A concentration's requirements need concentration: " +
+                    `${concentrationsHeld.join("; ")}.`
+                  : "") +
+                (registrarHeld
+                  ? ""
+                  : ` No Degree Works rules are held for ${programName}` +
+                    `${yearLabel ? ` ${yearLabel}` : ""}, so only the catalog's ` +
+                    "named requirement slots and the plan's gen-ed slots work."),
+            );
+          }
+        }
         const meta = getScheduleDbMeta(schedDb);
 
         // The caller may widen the candidate set (a departmental overlay);
@@ -713,6 +793,7 @@ export function makeFindRequirementSections(
             term,
             term_description: meta.termDescription,
             program: programName,
+            ...frontDoor,
             catalog_year: resolvedYear,
             requirement,
             total_credits_required: rule.total_credits,
@@ -861,6 +942,7 @@ export function makeFindRequirementSections(
             term,
             term_description: meta.termDescription,
             program: programName,
+            ...frontDoor,
             catalog_year: resolvedYear,
             requirement,
             total_credits_required: rule.total_credits,
@@ -952,7 +1034,7 @@ export function makeFindRequirementSections(
         const unlocksMap = resolvedYear
           ? programUnlocksFor(
               resolvedYear,
-              programName,
+              programName ?? "",
               new Set(
                 [...completedSet].map(
                   (c) => normalizeCourseCode(c) ?? c.toUpperCase(),
@@ -977,6 +1059,7 @@ export function makeFindRequirementSections(
           term,
           term_description: meta.termDescription,
           program: programName,
+          ...frontDoor,
           catalog_year: resolvedYear,
           requirement,
           total_credits_required: rule.total_credits,

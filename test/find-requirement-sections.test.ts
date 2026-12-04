@@ -499,7 +499,7 @@ const EXPECTED_DESCRIPTION =
   "re)', 'Global Challenges'; loose names like 'specialty area' work): then the sections listed are those whose c" +
   "ourse CAN count by the registrar's rule, gen-ed tags from Banner, with" +
   " maybe_count for courses the data cannot decide; an unknown name retur" +
-  "ns both lists — and program, which has no default. Optional: catalog_y" +
+  "ns both lists — and program, which has no default; omit it only for a gen-ed area (answered for any major, applies_to) or a requirement one program alone has (program_inferred). Optional: catalog_y" +
   "ear (defaults to the program's latest), completed_courses, fits_around" +
   "_crns, days, no_meeting_before, no_meeting_after, exclude_days, open_s" +
   "eats_only, subjects (narrow to subject codes). Answers list whole COUR" +
@@ -564,9 +564,12 @@ test("an unknown requirement returns the valid slot list inline (no extra round)
 
 // Phase B4: the GC default is gone. A call with no program is an error that
 // says so, not a silent answer about a degree nobody asked about.
+// Since 2026-12-04 a requirement only one program has infers that program
+// (program_inferred, see find-requirement-sections-registrar.test.ts); a
+// name no program has still never defaults to Graphic Communications.
 test("a missing program returns a clear error instead of defaulting to Graphic Communications", async () => {
   const res = await findRequirementSections.handler({
-    requirement: SLOT,
+    requirement: "No Such Requirement Anywhere",
     completed_courses: [],
   });
   assert.equal(res.isError, true);
