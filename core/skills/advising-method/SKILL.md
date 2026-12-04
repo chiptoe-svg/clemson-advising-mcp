@@ -1,6 +1,6 @@
 ---
 name: advising-method
-description: The department-neutral advising method for every College of Business program served by the Clemson advising MCP tools — how to run a degree audit by hand (with the counting rules that make it correct), check prerequisites, plan a semester, read a pasted DegreeWorks audit, answer gen-ed questions, and drive the tools efficiently. Department-specific policy lives in each department's own skill (e.g. gc-advisor); this document applies to all of them.
+description: The department-neutral advising method for every College of Business program served by the Clemson advising MCP tools — how to run a degree audit by hand (with the counting rules that make it correct), check prerequisites, plan a semester, read a pasted DegreeWorks audit, answer gen-ed questions, advise the shared Pre-Business first year, and drive the tools efficiently, including looking up any program's plan, courses and requirements pinned to a catalog year. Department-specific policy lives in each department's own skill (e.g. gc-advisor); this document applies to all of them.
 ---
 
 # Advising Method
@@ -103,7 +103,9 @@ guessed from prose — say so rather than stating it as fact.
 Every answer is pinned to a catalog year.
 1. If the selected year may not be the student's, ask which **catalog year**
    governs their degree (typically the year they entered).
-2. If the valid options are unknown, call `list-catalog-years`.
+2. If the valid options are unknown, call `list-catalog-years`. A year not in
+   that list is not served: say so and give the available years — never
+   substitute one.
 3. "Most recent" means the latest year from that list.
 4. Use one year in **every** subsequent call. Do not mix years.
 
@@ -246,6 +248,33 @@ of 29 records. Common, not an edge case.
 
 ---
 
+## Pre-Business (the five business majors' shared first year)
+
+**No student starts in Accounting, Economics (BS), Financial Management,
+Management or Marketing.** Every one is admitted as **Pre-Business**, completes
+the shared freshman core, and declares the major on meeting the threshold
+below. "A freshman in Marketing" is a Pre-Business freshman *heading for*
+Marketing: plan their first year from `get-program-plan` with
+`program: "Pre-Business"` (stored for the last four catalog years), not the
+major's plan, whose freshman terms are labelled `Pre-Business Freshman/…`. This
+is those five only — **Economics BA, Graphic Communications and Packaging
+Science are direct-entry**, with no Pre-Business block. Casual inquiry; no
+DegreeWorks audit needed.
+
+- **What to take**: the plan's two semesters — fixed courses, the MATH-sequence
+  choice, the slots. A `choice` with a slot alternative (e.g. "ACCT 2010 **or**
+  the South Carolina REACH Act Requirement") — present both, quote the footnote.
+- **Which MATH sequence**: the `MATH …` choice items' `footnote_refs` point to
+  the sequence rules; quote them (Economics differs).
+- **When to declare**: the program `description` carries the policy — freshman
+  core complete plus a Clemson GPA of **2.0** (Accounting, Economics, Financial
+  Management, Management) or **3.0** (Marketing); change of major needs 12 hrs,
+  the approved MATH sequence, ECON 2110 or 2120, and a 2.5 GPA.
+- **Use the student's own catalog year**: the social-science and
+  oral-communication requirements changed across years.
+
+---
+
 ## Academic Regulations
 
 GPA requirements, academic standing, the REACH Act, advancement policy: these
@@ -275,7 +304,10 @@ college. Workflow only — nothing for the advisor to data-enter.
 ## Rules (never break these)
 
 - **Catalog year pinning**: credits and requirements come from the
-  catalog-year-pinned plan, never the current `course` table.
+  catalog-year-pinned plan, never the current `course` table (`get-course` and
+  `list-courses` hold current values only).
+- **Show every option**: for a `choice`, name every course in `one_of`; for a
+  `slot`, give its `slot_type`, credits and governing footnote.
 - **Null course**: a `null` from `get-course-details` means the code isn't in
   the DB — never treat it as "no prerequisites" or "no such requirement".
 - **Never guess**: if data is missing, say so and direct the student to their

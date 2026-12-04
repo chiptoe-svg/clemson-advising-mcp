@@ -131,7 +131,7 @@ force the choice too early.
 ## Notes for the GC advisor
 
 - GC freshman advisors also advise the shared **Pre-Business** year — that
-  guidance is the `pre-business-advising` skill.
+  guidance is the Pre-Business section of the `advising-method` skill.
 - Footnotes 1, 2, and 6 govern GC's slots in most years — quote them, never
   paraphrase.
 

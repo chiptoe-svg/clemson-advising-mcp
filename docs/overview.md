@@ -619,9 +619,10 @@ documents say they are thin.
 
 #### `list-catalog-skills` · `get-catalog-skill-docs`
 
-List and fetch this server's shared skill documents — three of them:
-`advising-method` (the neutral method), `gc-curriculum-lookup` (catalog usage),
-and `pre-business-advising` (the shared freshman year). Department policy
+List and fetch this server's shared skill document, `advising-method` (the
+neutral method, including catalog usage and the shared Pre-Business year).
+`gc-curriculum-lookup` and `pre-business-advising` are retired stubs pointing at
+it, kept until clients stop fetching them. Department policy
 documents are deliberately NOT here: they live in the departmental layer and
 are served by `get-department-doc` under the `clemson.department` scope.
 

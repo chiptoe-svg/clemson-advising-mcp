@@ -42,7 +42,7 @@ scripts/          one entry point per operation; rebuild_db.sh is the operator's
 packs/            per-program overlay rules applied by apply_pack.py:
                   accounting, economics, gc, management, marketing,
                   reach-act, social-science
-skills/           gc-advisor and gc-curriculum-lookup — Markdown documents the
+skills/           advising-method (plus two retired stubs) — Markdown documents the
                   CATALOG SERVER serves to clients over MCP. They live beside
                   the data they describe rather than being copied into src/.
 catalogs.toml     catalog year label -> the catalog system's internal id

@@ -23,9 +23,9 @@ DEPT_ANCHORS = {
 ANCHORS = {
     "advising-method": [
         "Degree Audit", "counts once", "Prerequisite Check", "Transfer Credit",
-        "transfer-exemption-waiver", "DegreeWorks",
+        "transfer-exemption-waiver", "DegreeWorks", "Pre-Business", "ECON 2110",
+        "Show every option",
     ],
-    "pre-business-advising": ["Pre-Business", "ECON 2110"],
 }
 
 

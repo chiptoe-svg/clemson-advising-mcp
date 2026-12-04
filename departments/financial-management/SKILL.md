@@ -17,7 +17,7 @@ that simply have not been written down here. What IS already covered:
 - **The advising method** — degree-audit walk, counting rules, prerequisite
   checks, planning — is the `advising-method` skill and applies to this
   department unchanged.
-- **The shared freshman year** is the `pre-business-advising` skill.
+- **The shared freshman year** is the Pre-Business section of `advising-method`.
 
 When this department records policy — internship expectations, approval
 workflows, scheduling lore, declared-major rules beyond the catalog's — it
