@@ -374,3 +374,12 @@ test("a name that merely contains an area's word is not answered for any major",
   const r = await noProgram("literature elective");
   if (!r.isError) assert.equal(JSON.parse(text(r)).applies_to, undefined);
 });
+
+test("a loose program name resolves and the answer says how it was read", async () => {
+  const b = await ok(SLOT, { program: "graphic communications" });
+  assert.equal(b.program, PROGRAM);
+  assert.match(
+    b.program_note,
+    /"graphic communications" was read as Graphic Communications, BS/,
+  );
+});

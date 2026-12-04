@@ -64,3 +64,70 @@ export function requirementIndex(db: Database.Database): {
   }
   return { slots, dw };
 }
+
+// Loose program names (2026-12-04): "Financial Management", "Econ BS", "FM".
+const PROGRAM_ALIASES: Record<string, string> = {
+  econ: "economics",
+  fm: "financial management",
+  gc: "graphic communications",
+  mgt: "management",
+  mgmt: "management",
+  mkt: "marketing",
+  acct: "accounting",
+  pksc: "packaging science",
+};
+
+interface ProgramName {
+  base: string;
+  degree: string | null;
+  kind: "major" | "minor" | "certificate";
+}
+
+function parseProgramName(name: string): ProgramName {
+  let s = name
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/\bbachelor of science\b/g, " bs ")
+    .replace(/\bbachelor of arts\b/g, " ba ")
+    .replace(/\bb\.?\s?([sa])\.?(?=\s|$|,)/g, " b$1 ")
+    .replace(/[^a-z0-9 ]+/g, " ");
+  let words = s.split(/\s+/).filter(Boolean);
+  const degree = words.find((w) => w === "bs" || w === "ba") ?? null;
+  const kind = words.includes("minor")
+    ? "minor"
+    : words.includes("certificate")
+      ? "certificate"
+      : "major";
+  words = words.filter(
+    (w) =>
+      !["bs", "ba", "minor", "certificate", "major", "in", "the"].includes(w),
+  );
+  s = words.map((w) => PROGRAM_ALIASES[w] ?? w).join(" ");
+  return { base: s, degree, kind };
+}
+
+/** The program a loose name means — a major unless "minor" or
+ *  "certificate" is said; the degree only when given — or the several it
+ *  could be (to ask which), or null. */
+export function matchProgram(
+  name: string,
+  programs: readonly string[],
+): { program: string } | { ambiguous: string[] } | null {
+  const q = parseProgramName(name);
+  if (!q.base) return null;
+  const all = programs.map((p) => ({ p, n: parseProgramName(p) }));
+  const ofKind = all.filter(
+    ({ n }) =>
+      n.kind === q.kind &&
+      (q.kind !== "major" || n.degree !== null) &&
+      (!q.degree || n.degree === q.degree),
+  );
+  let hits = ofKind.filter(({ n }) => n.base === q.base);
+  // "packaging" → "packaging science": the name's words begin the program's.
+  if (!hits.length)
+    hits = ofKind.filter(({ n }) => `${n.base} `.startsWith(`${q.base} `));
+  const names = [...new Set(hits.map(({ p }) => p))].sort();
+  if (names.length === 1) return { program: names[0] };
+  if (names.length > 1) return { ambiguous: names };
+  return null;
+}

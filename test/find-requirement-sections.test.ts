@@ -499,7 +499,7 @@ const EXPECTED_DESCRIPTION =
   "re)', 'Global Challenges'; loose names like 'specialty area' work): then the sections listed are those whose c" +
   "ourse CAN count by the registrar's rule, gen-ed tags from Banner, with" +
   " maybe_count for courses the data cannot decide; an unknown name retur" +
-  "ns both lists — and program, which has no default; omit it only for a gen-ed area (answered for any major, applies_to) or a requirement one program alone has (program_inferred). Optional: catalog_y" +
+  "ns both lists — and program, which has no default (a loose name like 'Financial Management' or 'Econ BS' resolves, program_note says how); omit it only for a gen-ed area (answered for any major, applies_to) or a requirement one program alone has (program_inferred). Optional: catalog_y" +
   "ear (defaults to the program's latest), completed_courses, fits_around" +
   "_crns, days, no_meeting_before, no_meeting_after, exclude_days, open_s" +
   "eats_only, subjects (narrow to subject codes), query (topic words). Answers list whole COUR" +

@@ -28,6 +28,7 @@ import {
   type Coverage,
 } from "../gen-ed-coverage.js";
 import {
+  matchProgram,
   programsWithRequirement,
   requirementIndex,
 } from "../program-inference.js";
@@ -350,7 +351,8 @@ export function makeFindRequirementSections(
         "listed are those whose course CAN count by the registrar's rule, " +
         "gen-ed tags from Banner, with maybe_count for courses the data " +
         "cannot decide; an unknown name returns both lists — and program, " +
-        "which has no default; omit it only for a gen-ed area (answered " +
+        "which has no default (a loose name like 'Financial Management' or " +
+        "'Econ BS' resolves, program_note says how); omit it only for a gen-ed area (answered " +
         "for any major, applies_to) or a requirement one program alone " +
         "has (program_inferred). Optional: catalog_year (defaults to the " +
         "program's latest), completed_courses, fits_around_crns, days, " +
@@ -622,7 +624,37 @@ export function makeFindRequirementSections(
           programInferred = true;
         }
         // Said on every answer, so the model neither guesses nor re-asks.
+        // A loose program name ("Financial Management", "Econ BS", "FM")
+        // resolves when it means one program (Cob's rerun, 2026-12-04).
+        let programReadAs: string | null = null;
+        if (
+          programName &&
+          (catalogYear
+            ? getProgramIdForCatalogYear(schedDb, programName, catalogYear)
+            : getLatestProgramId(schedDb, programName)) === null
+        ) {
+          const names = (
+            schedDb.prepare("SELECT DISTINCT name FROM program").all() as {
+              name: string;
+            }[]
+          ).map((r) => r.name);
+          const m = matchProgram(programName, names);
+          if (m && "ambiguous" in m)
+            return err(
+              `Which program: ${m.ambiguous.join(" or ")}? "${programName}" ` +
+                "could be any of them.",
+            );
+          if (m) {
+            programReadAs = programName;
+            programName = m.program;
+          }
+        }
         const frontDoor = {
+          ...(programReadAs
+            ? {
+                program_note: `"${programReadAs}" was read as ${programName}.`,
+              }
+            : {}),
           ...(programInferred
             ? {
                 program_inferred: true,

@@ -46,3 +46,64 @@ test("one word that is only a slot's generic part infers nothing", () => {
     ["Economics, BA"],
   );
 });
+
+// Loose program names (Cob's rerun, 2026-12-04): models write "Financial
+// Management", "Econ BS", "FM" — a near miss must not send a weak model to
+// list-programs.
+import { matchProgram } from "../src/program-inference.ts";
+
+const NAMES = [
+  "Accounting, BS",
+  "Economics, BA",
+  "Economics, BS",
+  "Economics Minor",
+  "Financial Management, BS",
+  "Financial Management Minor",
+  "Graphic Communications, BS",
+  "Packaging Science, BS",
+  "Marketing, BS",
+  "Management, BS",
+];
+
+test("a major's name without its degree finds the major, not the minor", () => {
+  assert.deepEqual(matchProgram("Financial Management", NAMES), {
+    program: "Financial Management, BS",
+  });
+  assert.deepEqual(matchProgram("financial management major", NAMES), {
+    program: "Financial Management, BS",
+  });
+});
+
+test("a degree written loosely, and common short names, resolve", () => {
+  assert.deepEqual(matchProgram("Economics BS", NAMES), {
+    program: "Economics, BS",
+  });
+  assert.deepEqual(matchProgram("Econ B.S.", NAMES), {
+    program: "Economics, BS",
+  });
+  assert.deepEqual(matchProgram("FM", NAMES), {
+    program: "Financial Management, BS",
+  });
+  assert.deepEqual(matchProgram("GC", NAMES), {
+    program: "Graphic Communications, BS",
+  });
+  assert.deepEqual(matchProgram("packaging", NAMES), {
+    program: "Packaging Science, BS",
+  });
+});
+
+test("two majors of one name ask which; a minor is found when asked for", () => {
+  assert.deepEqual(matchProgram("Economics", NAMES), {
+    ambiguous: ["Economics, BA", "Economics, BS"],
+  });
+  assert.deepEqual(matchProgram("economics minor", NAMES), {
+    program: "Economics Minor",
+  });
+});
+
+test("management never means Financial Management; nothing like it is null", () => {
+  assert.deepEqual(matchProgram("Management", NAMES), {
+    program: "Management, BS",
+  });
+  assert.equal(matchProgram("Underwater Basketweaving", NAMES), null);
+});
