@@ -66,7 +66,7 @@ the accepted forms — it is never reported as a term with no data.
 | `get-program-requirements`  | Requirement rules for a minor or certificate                                                                                       | Partial or misspelled names return candidates.                                                                                                                                                                                                                                                                                                           |
 | `get-department-rules`      | A department's recorded decisions: slot allow/deny lists AND the official faculty roster (`faculty`, with `banner_name` join keys) | Departmental provenance, not published catalog. Scope-gated: absent from `tools/list` without the `clemson.department` grant — absence means your token lacks the scope, not that no roster exists.                                                                                                                                                      |
 | `get-department-doc`        | A department's advising-policy document                                                                                            | Same provenance and scope gate. Omit `department` to list known ids.                                                                                                                                                                                                                                                                                     |
-| `find-requirement-sections` | **The advising join** — sections that fill a named requirement slot AND are offered this term AND are prereq-eligible | Also takes a Degree Works requirement name or id ("Arts and Humanities (Literature)"). An unknown name returns the valid names inline, so retry from that list. `prereqEligible` reads the catalog's wording (see below). |
+| `find-requirement-sections` | **The advising join** — sections that fill a named requirement slot AND are offered this term AND are prereq-eligible | Also takes a Degree Works requirement name or id ("Arts and Humanities (Literature)"). An unknown name returns the valid names inline, so retry from that list. `prereqEligible` follows the same rule as `prereq_rule` (see below). |
 | `get-program-graph`         | A whole degree as a graph: requirements, planned courses with structured prerequisite rules, chain bounds, seasons, critical path  | One call for multi-semester planning. With `completed_courses` (grades optional, `"ACCT 2010:C"`) each course gets eligible / conditional / not_eligible / undetermined — prerequisite OR-logic and same-term rules are exact for plan courses.                                                                                                          |
 | `what-if-plan`              | "What happens if…": a course moved later/earlier, a term skipped — courses that move, verdict, caveat                              | Use instead of deriving it from the graph. `delay_terms` counts fall/spring terms ("the following fall" from a fall term = 2). For "can this wait?", `slack` on get-program-graph already answers.                                                                                                                                                       |
 
@@ -145,11 +145,12 @@ per open slot → `check-conflicts` on the candidate set. For lab pairs, confirm
 
 ## Known limitations
 
-- **`find-requirement-sections` reads the catalog's prerequisite wording**,
-  not the `prereq_rule` from `get-course-details` — where they differ, follow
-  `prereq_rule`. An OR it cannot settle, a standing or consent condition, or
-  unparsed wording comes back `undetermined`: say what `prereqText` says, never
-  "ineligible". For plan courses prefer `get-program-graph`'s `status`.
+- **`find-requirement-sections` eligibility** follows the rule
+  `get-course-details` states (`prereqText` = `prereq_rule`); `prereqNote` is
+  the catalog's differing wording, for when the student asks. A standing,
+  consent or major condition, or unparsed wording, comes back `undetermined`:
+  say what `prereqText` says, never "ineligible". For plan courses prefer
+  `get-program-graph`'s `status`.
 - **TBA / async sections have no meeting rows.** They appear in searches but
   carry no meetings, so `check-conflicts` returns them `conflict_free` (and
   `find-section-combinations` fits them anywhere, with a note) — not a
