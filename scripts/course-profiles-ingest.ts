@@ -14,6 +14,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 
 import { CATALOG_DB } from "../src/config-mcp.js";
+import { refreshEmbeddings } from "../src/course-semantic.js";
 import {
   COURSE_PROFILES_DIR,
   ingestCourseProfiles,
@@ -58,3 +59,15 @@ if (r.waiting.length)
   console.log(`still being written: ${r.waiting.join(", ")}`);
 for (const x of r.rejected) console.log(`rejected: ${x}`);
 console.log(`into ${COURSE_PROFILES_DIR} (${new Date().toISOString()})`);
+
+// Course vectors for search-courses kind vector / both: only new or changed
+// text is embedded. A failure here never undoes the ingest above.
+try {
+  const e = await refreshEmbeddings({});
+  if (e.embedded || e.removed)
+    console.log(`course vectors: embedded ${e.embedded}, removed ${e.removed}`);
+} catch (err) {
+  console.log(
+    `course vectors not refreshed: ${err instanceof Error ? err.message : err}`,
+  );
+}

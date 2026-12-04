@@ -13,6 +13,7 @@ import {
 } from "../catalog-read.js";
 import { coursesTagged, openScheduleDb } from "../clemson-schedule-db.js";
 import { LIST_WHOLE_POOL, searchCourses } from "../course-search.js";
+import { semanticSearch } from "../course-semantic.js";
 import { GEN_ED_AREAS, genEdAreaOf } from "../gen-ed-areas.js";
 import { parseTermCode } from "../term-resolve.js";
 import { assertMcpOperation } from "./permissions.js";
@@ -32,6 +33,10 @@ export interface SearchCoursesDeps {
   ) => { courses: string[]; source: string } | null;
   /** Each course offered in a term, with its sections; null: no snapshot. */
   offered: (term: string) => Map<string, Offered> | null;
+  /** kind vector / both. */
+  semantic: (
+    o: Parameters<typeof semanticSearch>[0],
+  ) => ReturnType<typeof semanticSearch>;
 }
 
 /** The catalog's list for the area (newest year) together with the courses
@@ -107,7 +112,11 @@ const DESCRIPTION =
   "set is listed: matches first (match: true, snippet where the words " +
   "matched), then the rest (match: false, snippet = description's first " +
   "sentence) so you can judge what the words miss. A special-project " +
-  "course's topics are searched under their own titles (topic). Use " +
+  "course's topics are searched under their own titles (topic). kind: " +
+  "keyword (default) matches words; vector matches meaning; both does both " +
+  "and reranks — use both when the want is fuzzy ('a design element', " +
+  "'working with real clients'). If the meaning service is down, both " +
+  "answers by keyword and says so in degraded. Use " +
   "get-course-details for a course's full profile and prerequisites, " +
   "search-classes for its sections.";
 
@@ -116,6 +125,7 @@ export function makeSearchCourses(
 ): McpToolDefinition {
   const requirementPool = deps.requirementPool ?? requirementPoolLive;
   const offered = deps.offered ?? offeredLive;
+  const semantic = deps.semantic ?? semanticSearch;
   return {
     operation: "clemson.search_courses",
     category: "core",
@@ -151,6 +161,14 @@ export function makeSearchCourses(
             description:
               "Only courses with a section that has an open seat (in term, default the current one).",
           },
+          kind: {
+            type: "string",
+            enum: ["keyword", "vector", "both"],
+            description:
+              "keyword (default): word matches only. vector: by meaning, " +
+              "reranked. both: keyword and meaning candidates together, " +
+              "reranked — best for a fuzzy want like 'a design element'.",
+          },
           limit: {
             type: "integer",
             description: "Most matches to return (default 25, at most 100).",
@@ -176,6 +194,12 @@ export function makeSearchCourses(
       if (!query && !requirement && !courseArg)
         return err(
           "Give query (topic words), requirement or courses — at least one.",
+        );
+      const kind =
+        args.kind === "vector" || args.kind === "both" ? args.kind : "keyword";
+      if (kind !== "keyword" && !query)
+        return err(
+          `kind ${kind} needs query (what the course should be about).`,
         );
       if (courseArg && courseArg.length > 1000)
         return err("At most 1000 courses.");
@@ -241,17 +265,45 @@ export function makeSearchCourses(
         return err(
           `The filters leave ${pool.size} courses; add query (topic words) to rank them.`,
         );
+      const withOffered = <T extends { code: string }>(rows: T[]) =>
+        offeredMap
+          ? rows.map((h) => ({ ...h, offered: offeredMap!.get(h.code) }))
+          : rows;
+      if (kind !== "keyword") {
+        try {
+          const r = await semantic({
+            query,
+            kind,
+            ...(pool ? { pool: [...pool] } : {}),
+            limit,
+          });
+          return okJson({
+            query,
+            kind,
+            ...out,
+            ...(r.pool_size !== undefined ? { pool_size: r.pool_size } : {}),
+            ...(r.degraded ? { degraded: r.degraded } : {}),
+            results: withOffered(r.results),
+            _note:
+              "Ranked by meaning (score: the reranker's, higher is closer; " +
+              "via: which searches proposed it). Results are ranked, not " +
+              "cut: the last ones may be poor fits — read them. A filtered " +
+              `set of ${LIST_WHOLE_POOL} or fewer is ranked whole.`,
+          });
+        } catch (e) {
+          return err(e instanceof Error ? e.message : String(e));
+        }
+      }
       try {
         const r = searchCourses({
           ...(query ? { query } : {}),
           ...(pool ? { pool: [...pool] } : {}),
           limit,
         });
-        const results = offeredMap
-          ? r.results.map((h) => ({ ...h, offered: offeredMap!.get(h.code) }))
-          : r.results;
+        const results = withOffered(r.results);
         return okJson({
           ...(query ? { query } : {}),
+          kind,
           ...out,
           total_matches: r.total_matches,
           ...(r.pool_size !== undefined ? { pool_size: r.pool_size } : {}),

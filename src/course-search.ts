@@ -60,15 +60,93 @@ function profileFiles(dir: string): string[] {
   }
 }
 
-function index(catalogDb: string, profilesDir: string): Database.Database {
-  const files = profileFiles(profilesDir);
-  const key = [
+export interface CourseDoc {
+  /** "GC 1040", or "GC 4900|<topic title>" for a special-project topic. */
+  key: string;
+  code: string;
+  topic: string | null;
+  title: string;
+  body: string;
+}
+
+export interface CourseRow {
+  code: string;
+  title: string | null;
+  credits: string | null;
+  description: string | null;
+  profiled: boolean;
+}
+
+/** Every searchable document: each catalog course (title, description and
+ *  its profile), and each special-project topic's profile on its own. Shared
+ *  by the keyword index and the meaning-based vectors (course-semantic.ts). */
+/** Changes whenever the catalog or any profile does: the cache key. */
+export function docsVersion(catalogDb: string, profilesDir: string): string {
+  return [
     `${catalogDb}@${fs.statSync(catalogDb).mtimeMs}`,
-    ...files.map(
+    ...profileFiles(profilesDir).map(
       (f) => `${f}@${fs.statSync(path.join(profilesDir, f)).mtimeMs}`,
     ),
   ].join("|");
+}
+
+export function courseDocs(
+  catalogDb: string,
+  profilesDir: string,
+): { docs: CourseDoc[]; courses: CourseRow[] } {
+  const files = profileFiles(profilesDir);
+  const cat = new Database(catalogDb, { readonly: true });
+  const rows = cat
+    .prepare("SELECT code, title, credits, description FROM course")
+    .all() as Omit<CourseRow, "profiled">[];
+  cat.close();
+  // Profile text by course; a topic profile is its own document.
+  const byCourse = new Map<string, string>();
+  const topics: CourseDoc[] = [];
+  for (const f of files) {
+    const p = parseCourseProfile(
+      fs.readFileSync(path.join(profilesDir, f), "utf8"),
+    );
+    if (!p.code) continue;
+    const body = SEARCHED.map(
+      (k) => (p.parts as Record<string, string | undefined>)[k] ?? "",
+    )
+      .filter(Boolean)
+      .join("\n\n");
+    if (f.includes("--"))
+      topics.push({
+        key: `${p.code}|${p.title}`,
+        code: p.code,
+        topic: p.title,
+        title: p.title,
+        body,
+      });
+    else byCourse.set(p.code, body);
+  }
+  const topical = new Set(topics.map((t) => t.code));
+  const courses = rows.map((r) => ({
+    ...r,
+    profiled: byCourse.has(r.code) || topical.has(r.code),
+  }));
+  const docs: CourseDoc[] = [
+    ...rows.map((r) => ({
+      key: r.code,
+      code: r.code,
+      topic: null,
+      title: r.title ?? "",
+      body: [r.description ?? "", byCourse.get(r.code) ?? ""]
+        .join("\n\n")
+        .trim(),
+    })),
+    ...topics,
+  ];
+  return { docs, courses };
+}
+
+function index(catalogDb: string, profilesDir: string): Database.Database {
+  const key = docsVersion(catalogDb, profilesDir);
   if (cache?.key === key) return cache.db;
+  const { docs, courses } = courseDocs(catalogDb, profilesDir);
 
   const db = new Database(":memory:");
   db.exec(
@@ -80,56 +158,22 @@ function index(catalogDb: string, profilesDir: string): Database.Database {
     `CREATE TABLE course (code TEXT PRIMARY KEY, title TEXT, credits TEXT,
        description TEXT, profiled INTEGER NOT NULL DEFAULT 0)`,
   );
-  const cat = new Database(catalogDb, { readonly: true });
-  const rows = cat
-    .prepare("SELECT code, title, credits, description FROM course")
-    .all() as {
-    code: string;
-    title: string | null;
-    credits: string | null;
-    description: string | null;
-  }[];
-  cat.close();
   const addCourse = db.prepare(
-    "INSERT OR IGNORE INTO course (code, title, credits, description) VALUES (?,?,?,?)",
+    "INSERT OR IGNORE INTO course (code, title, credits, description, profiled) VALUES (?,?,?,?,?)",
   );
   const addDoc = db.prepare(
     "INSERT INTO docs (code, topic, title, body) VALUES (?,?,?,?)",
   );
-  const profiled = db.prepare("UPDATE course SET profiled = 1 WHERE code = ?");
-
-  // Profile text by course; a topic profile is its own document.
-  const byCourse = new Map<string, string>();
-  const topics: { code: string; title: string; body: string }[] = [];
-  for (const f of files) {
-    const p = parseCourseProfile(
-      fs.readFileSync(path.join(profilesDir, f), "utf8"),
-    );
-    if (!p.code) continue;
-    const body = SEARCHED.map(
-      (k) => (p.parts as Record<string, string | undefined>)[k] ?? "",
-    )
-      .filter(Boolean)
-      .join("\n\n");
-    if (f.includes("--")) topics.push({ code: p.code, title: p.title, body });
-    else byCourse.set(p.code, body);
-  }
   db.transaction(() => {
-    for (const r of rows) {
-      addCourse.run(r.code, r.title, r.credits, r.description);
-      const extra = byCourse.get(r.code);
-      addDoc.run(
-        r.code,
-        null,
-        r.title ?? "",
-        [r.description ?? "", extra ?? ""].join("\n\n"),
+    for (const c of courses)
+      addCourse.run(
+        c.code,
+        c.title,
+        c.credits,
+        c.description,
+        c.profiled ? 1 : 0,
       );
-      if (extra !== undefined) profiled.run(r.code);
-    }
-    for (const t of topics) {
-      addDoc.run(t.code, t.title, t.title, t.body);
-      profiled.run(t.code);
-    }
+    for (const d of docs) addDoc.run(d.code, d.topic, d.title, d.body);
   })();
   cache?.db.close();
   cache = { key, db };

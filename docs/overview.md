@@ -195,7 +195,12 @@ form; OR widens). Filters: `requirement` (a gen-ed area: the newest catalog's
 list together with Banner's current tags), `courses` (any other requirement's
 list), `term` (only courses with a section then, with section and open-seat
 counts) and `open_seats_only`. A filtered set of 100 or fewer is listed whole,
-matches first, so a fit the words miss can still be judged. The index rebuilds
+matches first, so a fit the words miss can still be judged. `kind`: `keyword`
+(default) matches words; `vector` matches meaning (the campus
+qwen3-embedding-4b model, vectors in `state/course-embeddings.db`, refreshed by
+the course-profiles job); `both` combines the two — each reranked by the campus
+qwen3-rerank-4b model. If that service is down, `both` answers by keyword and
+says so. The index rebuilds
 itself when the catalog or a profile changes. Catalog database and snapshots;
 no Banner load.
 
