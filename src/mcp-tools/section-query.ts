@@ -116,6 +116,10 @@ export interface EngineResult {
     total: number;
     ordered_by: string;
     note: string;
+    /** Every course in the full result with no section on this page, with
+     *  its counts: "PKSC 2200: 1 section, none open". A course cut by the
+     *  open-seats order is still named (2026-12-04). */
+    courses_not_shown?: string[];
   };
   needsNarrowing?: { total: number; bySubject: Record<string, number> };
   snapshotDate: string;
@@ -124,7 +128,9 @@ export interface EngineResult {
 // Same threshold + by-subject breakdown behavior as find-sections-by-schedule
 // (src/mcp-tools/clemson-advising.ts) — too many matches to list usefully in
 // chat, so return a subject breakdown instead of a page of sections.
-const NARROW_THRESHOLD = 15;
+// 50 so one subject usually comes back whole (Chip, 2026-12-04: Spring 2027
+// PKSC is 44 sections; a 12-section page cut PKSC 2200 and 3200).
+export const NARROW_THRESHOLD = 50;
 
 // Above NARROW_THRESHOLD the result still carries a displayable page: the top
 // sections by open seats. Without it, "show me a few options" turns cannot
@@ -676,6 +682,26 @@ export function unknownSubjectError(
   }
 }
 
+/** Each course with no section on the page, with its section and open
+ *  counts, so a cut page never reads as "not offered". */
+function notShown(matched: EngineSection[], page: EngineSection[]): string[] {
+  const onPage = new Set(page.map((s) => s.subjectCourse));
+  const byCourse = new Map<string, { n: number; open: number }>();
+  for (const s of matched) {
+    if (onPage.has(s.subjectCourse)) continue;
+    const c = byCourse.get(s.subjectCourse) ?? { n: 0, open: 0 };
+    c.n++;
+    if (s.seatsAvailable > 0) c.open++;
+    byCourse.set(s.subjectCourse, c);
+  }
+  return [...byCourse.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([code, c]) => {
+      const spaced = code.replace(/^([A-Za-z]+)/, "$1 ");
+      return `${spaced}: ${c.n} section${c.n > 1 ? "s" : ""}, ${c.open ? `${c.open} open` : "none open"}`;
+    });
+}
+
 /** The sections to return for a full match list: all of them (paged by
  *  offset/max) when few, else the most-open page with a PARTIAL RESULT note
  *  that asks for a narrower query. Shared by the snapshot engine and
@@ -728,7 +754,9 @@ export function pageOrNarrow(
           "this page. To get everything, either narrow the query " +
           "(course_number, days, instructor) or page: call again with " +
           "offset: 0 (and max up to 500), then the next offset each page " +
-          `gives, until you have all ${totalCount}.`,
+          `gives, until you have all ${totalCount}. courses_not_shown ` +
+          "names every course left off this page — those ARE offered.",
+        courses_not_shown: notShown(matched, shown),
       },
       needsNarrowing: {
         total: totalCount,
@@ -752,7 +780,9 @@ export function pageOrNarrow(
       note:
         `PAGE: sections ${offset + 1}–${next} of ${totalCount}, most open ` +
         `seats first. Not the whole list: call again with offset: ${next} ` +
-        `for the next page, until you have all ${totalCount}.`,
+        `for the next page, until you have all ${totalCount}. ` +
+        "courses_not_shown names every course with no section on this page.",
+      courses_not_shown: notShown(matched, page),
     },
   };
 }

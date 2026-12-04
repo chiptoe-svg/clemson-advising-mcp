@@ -61,17 +61,18 @@ function section(
   } as never;
 }
 
-// 20 GC sections: the two "internships" have every seat free, so an
-// open-seats sort puts them first — the exact shape that produced the wrong
-// answer. The other 18 are progressively fuller.
+// 60 GC sections (past the 50 a page holds whole): the two "internships"
+// have every seat free, so an open-seats sort puts them first — the exact
+// shape that produced the wrong answer. The other 58 are progressively
+// fuller.
 const sections = [
-  section("50419", "GC4500", 20, "1"),
-  section("50420", "GC4550", 20, "1"),
-  ...Array.from({ length: 18 }, (_, i) =>
+  section("50419", "GC4500", 60, "1"),
+  section("50420", "GC4550", 60, "1"),
+  ...Array.from({ length: 58 }, (_, i) =>
     section(
       String(52000 + i),
       `GC${4060 + i}`,
-      18 - i,
+      58 - i,
       i % 2 === 0 ? "H1" : "H2",
     ),
   ),
@@ -90,7 +91,7 @@ writeScheduleDb({
 
 test("a truncated result says so in words, with counts and the ordering bias", () => {
   const res = engine({ term: "202605", subject: "GC" });
-  assert.equal(res.totalCount, 20);
+  assert.equal(res.totalCount, 60);
   assert.ok(
     res.sections.length < res.totalCount,
     "fixture must actually truncate",
@@ -98,9 +99,9 @@ test("a truncated result says so in words, with counts and the ordering bias", (
   const tr = res.truncated;
   assert.ok(tr, "a cut result must carry `truncated`");
   assert.equal(tr.shown, res.sections.length);
-  assert.equal(tr.total, 20);
+  assert.equal(tr.total, 60);
   assert.match(tr.note, /PARTIAL RESULT/);
-  assert.match(tr.note, /showing 12 of 20/);
+  assert.match(tr.note, /showing 12 of 60/);
   // The bias must be named, not just the cut: these are the EMPTIEST sections.
   assert.match(tr.note, /MOST OPEN SEATS/);
   assert.match(tr.note, /not a representative sample/i);
@@ -117,7 +118,7 @@ test("the reported page really is the emptiest sections — the bias the note wa
   );
   // And the fullest section is NOT shown — which is why answering "what was
   // offered" from this page is wrong.
-  assert.ok(!crns.includes("52017"), "the fullest section should be cut");
+  assert.ok(!crns.includes("52057"), "the fullest section should be cut");
 });
 
 test("an untruncated result carries no truncation claim at all", () => {
@@ -197,4 +198,75 @@ test("a snapshot written before the column existed still reads, reporting null",
     null,
     "not recorded is null — never a guessed session",
   );
+});
+
+// ---------------------------------------------------------------------------
+// 3. Nothing cut silently (Chip, 2026-12-04): asked for Spring 2027 PKSC, an
+//    advisor got 12 of 44 sections and said PKSC 2200 and 3200 "didn't
+//    appear" — the full ones, cut by the open-seats sort, note ignored.
+// ---------------------------------------------------------------------------
+
+// 44 sections in one subject, one course full: the PKSC shape.
+const pk = [
+  section("60000", "PK2200", -2, "1"),
+  section("60001", "PK3200", 2, "1"),
+  ...Array.from({ length: 42 }, (_, i) =>
+    section(String(60100 + i), `PK${4000 + i}`, 5 + i, "1"),
+  ),
+];
+writeScheduleDb({
+  term: "202701",
+  termDescription: "Spring 2027",
+  fetchedAt: "2026-12-03T22:00:00Z",
+  sectionCount: pk.length,
+  sections: pk,
+});
+// 70 sections: too many for one page.
+const big = Array.from({ length: 70 }, (_, i) =>
+  section(
+    String(70000 + i),
+    `BG${1000 + Math.floor(i / 2)}`,
+    i < 2 ? -1 : i,
+    "1",
+  ),
+);
+writeScheduleDb({
+  term: "202708",
+  termDescription: "Fall 2027",
+  fetchedAt: "2026-12-03T22:00:00Z",
+  sectionCount: big.length,
+  sections: big,
+});
+
+test("a subject of 50 sections or fewer comes back whole, full sections included", () => {
+  const res = engine({ term: "202701", subject: "PK" });
+  assert.equal(res.totalCount, 44);
+  assert.equal(res.sections.length, 44);
+  assert.equal(res.truncated, undefined);
+  assert.ok(
+    res.sections.some((s) => s.crn === "60000"),
+    "the full PKSC 2200 is there",
+  );
+});
+
+test("a cut page names every course it left out, with sections and open seats", () => {
+  const res = engine({ term: "202708", subject: "BG" });
+  assert.equal(res.totalCount, 70);
+  assert.ok(res.sections.length < 70);
+  const notShown = res.truncated!.courses_not_shown!;
+  // BG 1000 (both sections full) is not on the most-open page...
+  assert.ok(!res.sections.some((s) => s.subjectCourse === "BG1000"));
+  // ...but it is named, with its counts.
+  assert.ok(
+    notShown.includes("BG 1000: 2 sections, none open"),
+    notShown.join(" | "),
+  );
+  // Every course in the result is either shown or named.
+  const shown = new Set(res.sections.map((s) => s.subjectCourse));
+  const codes = big.map(
+    (s) => (s as unknown as { subjectCourse: string }).subjectCourse,
+  );
+  const named = new Set(notShown.map((x) => x.split(":")[0].replace(" ", "")));
+  for (const c of codes) assert.ok(shown.has(c) || named.has(c), c);
+  assert.match(res.truncated!.note, /courses_not_shown/);
 });

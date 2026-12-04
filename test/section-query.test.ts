@@ -249,8 +249,9 @@ const NARROW_SNAP: ClemsonTermSnapshot = {
   termDescription: "Spring 2027",
   fetchedAt: "2026-07-21T05:00:00.000Z",
   sectionCount: 0,
-  sections: Array.from({ length: NARROW_SUBJECTS.length }, (_, i) => {
-    const subj = NARROW_SUBJECTS[i];
+  // Three times over: past the 50 a page holds whole (2026-12-04).
+  sections: Array.from({ length: NARROW_SUBJECTS.length * 3 }, (_, i) => {
+    const subj = NARROW_SUBJECTS[i % NARROW_SUBJECTS.length];
     return {
       ...section({
         crn: `3${String(i).padStart(4, "0")}`,
@@ -618,12 +619,12 @@ test("EngineSection carries crn/subjectCourse/title/creditHours/enrollment/maxEn
   ]);
 });
 
-test("needsNarrowing envelope: >15 matches returns top page + total + bySubject", () => {
+test("needsNarrowing envelope: >50 matches returns top page + total + bySubject", () => {
   const result = ok(querySectionsEngine({ term: NARROW_TERM }));
-  assert.equal(result.totalCount, 18);
+  assert.equal(result.totalCount, 54);
   // A displayable page accompanies the narrowing summary: the top 12 by open
   // seats. Fixture seats equal the section index, so the page is exactly
-  // indices 17..6 in descending-seat order.
+  // indices 53..42 in descending-seat order.
   assert.equal(result.sections.length, 12);
   for (let i = 1; i < result.sections.length; i++) {
     assert.ok(
@@ -632,17 +633,17 @@ test("needsNarrowing envelope: >15 matches returns top page + total + bySubject"
       `top page not sorted most-open-first at index ${i}`,
     );
   }
-  assert.equal(result.sections[0].crn, "30017");
-  assert.equal(result.sections[11].crn, "30006");
+  assert.equal(result.sections[0].crn, "30053");
+  assert.equal(result.sections[11].crn, "30042");
   assert.ok(result.needsNarrowing);
-  assert.equal(result.needsNarrowing?.total, 18);
+  assert.equal(result.needsNarrowing?.total, 54);
   // Verify bySubject is sorted descending by count AND preserves order (insertion order in JS object)
   const subjectKeys = Object.keys(result.needsNarrowing?.bySubject || {});
   assert.deepEqual(result.needsNarrowing?.bySubject, {
-    GC: 6,
-    MATH: 5,
-    CPSC: 4,
-    ENGL: 3,
+    GC: 18,
+    MATH: 15,
+    CPSC: 12,
+    ENGL: 9,
   });
   assert.deepEqual(subjectKeys, ["GC", "MATH", "CPSC", "ENGL"]);
 });
@@ -653,13 +654,13 @@ test("needsNarrowing envelope: >15 matches returns top page + total + bySubject"
 test("an explicit offset pages through all matches, most-open first", () => {
   const p1 = ok(querySectionsEngine({ term: NARROW_TERM, offset: 0, max: 10 }));
   const p2 = ok(
-    querySectionsEngine({ term: NARROW_TERM, offset: 10, max: 10 }),
+    querySectionsEngine({ term: NARROW_TERM, offset: 10, max: 50 }),
   );
-  assert.equal(p1.totalCount, 18);
+  assert.equal(p1.totalCount, 54);
   assert.equal(p1.sections.length, 10);
-  assert.equal(p2.sections.length, 8);
+  assert.equal(p2.sections.length, 44);
   const all = [...p1.sections, ...p2.sections].map((x) => x.crn);
-  assert.equal(new Set(all).size, 18, "every match exactly once");
+  assert.equal(new Set(all).size, 54, "every match exactly once");
   assert.match(p1.truncated?.note ?? "", /offset: 10/);
   assert.equal(p2.truncated, undefined, "last page is not cut");
 });
@@ -671,9 +672,9 @@ test("the truncation note points at a paging call that works", () => {
 
 test("needsNarrowing does not trip once narrowed below the threshold", () => {
   const result = ok(querySectionsEngine({ term: NARROW_TERM, subject: "GC" }));
-  assert.equal(result.totalCount, 6);
+  assert.equal(result.totalCount, 18);
   assert.equal(result.needsNarrowing, undefined);
-  assert.equal(result.sections.length, 6);
+  assert.equal(result.sections.length, 18);
 });
 
 test("needsNarrowing bySubject capped to top 12 subjects by count descending", () => {
