@@ -112,9 +112,16 @@ export function ingestCourseProfiles(opts: {
   destDir: string;
   known: Set<string>;
   now?: number;
+  /** Where a syllabus goes once its profile is on file (Chip, 2026-12-04:
+   *  the hot folder keeps only what is still to be absorbed). */
+  doneDir?: string;
 }): {
   filed: string[];
   unchanged: string[];
+  /** Syllabi moved to doneDir. */
+  moved: string[];
+  /** Syllabi filed but left in place, with the reason. */
+  notMoved: string[];
   waiting: string[];
   ignored: string[];
   rejected: string[];
@@ -123,11 +130,47 @@ export function ingestCourseProfiles(opts: {
   const out = {
     filed: [] as string[],
     unchanged: [] as string[],
+    moved: [] as string[],
+    notMoved: [] as string[],
     waiting: [] as string[],
     ignored: [] as string[],
     rejected: [] as string[],
   };
   fs.mkdirSync(opts.destDir, { recursive: true });
+  // Moved only while it still holds what was filed, and never over a file
+  // already in doneDir: linkSync refuses an existing name, so a second
+  // version of a syllabus gets a stamped name instead of replacing the first.
+  const moveDone = (name: string, md: string) => {
+    if (!opts.doneDir) return;
+    const src = path.join(opts.srcDir, name);
+    try {
+      if (fs.readFileSync(src, "utf8") !== md) return;
+      fs.mkdirSync(opts.doneDir, { recursive: true });
+      const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
+      for (const target of [name, `${name.slice(0, -3)}.${stamp}.md`]) {
+        const to = path.join(opts.doneDir, target);
+        try {
+          fs.linkSync(src, to);
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === "EEXIST") continue;
+          throw e;
+        }
+        // Saved again since it was read (review, 2026-12-04): the newer
+        // version stays in the folder to be filed next run.
+        if (fs.readFileSync(to, "utf8") !== md) {
+          fs.unlinkSync(to);
+          return;
+        }
+        fs.unlinkSync(src);
+        out.moved.push(name);
+        return;
+      }
+      out.notMoved.push(`${name}: its names in ingested/ are taken`);
+    } catch (e) {
+      // One syllabus that cannot move never stops the run.
+      out.notMoved.push(`${name}: ${e instanceof Error ? e.message : e}`);
+    }
+  };
   for (const name of fs.readdirSync(opts.srcDir).sort()) {
     const m = /^([A-Z]{2,5})-(\d{4}[A-Z]?)-.*\.md$/.exec(name);
     if (!m) {
@@ -154,6 +197,7 @@ export function ingestCourseProfiles(opts: {
     if (fs.existsSync(dest)) {
       if (fs.readFileSync(dest, "utf8") === md) {
         out.unchanged.push(code);
+        moveDone(name, md);
         continue;
       }
       const archive = path.join(opts.destDir, "archive");
@@ -168,6 +212,7 @@ export function ingestCourseProfiles(opts: {
     fs.writeFileSync(`${dest}.tmp`, md);
     fs.renameSync(`${dest}.tmp`, dest);
     out.filed.push(code);
+    moveDone(name, md);
   }
   return out;
 }

@@ -254,3 +254,136 @@ test("template leftovers are stripped from what is served, not from the schedule
   // The filed file is kept as written.
   assert.equal(fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"), messy);
 });
+
+test("with doneDir, a syllabus is moved there once its profile is on file", () => {
+  const { src, dest } = dirs();
+  const done = path.join(src, "ingested");
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  put(src, "ZZZ-4000-representative-syllabus.md", PROFILE); // rejected
+  put(src, "ZZZ-5000-representative-syllabus.md", PROFILE, Date.now()); // waiting
+  put(src, "collection-notes.md", "notes");
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    doneDir: done,
+    known: new Set(["ZZZ 3010", "ZZZ 4000", "ZZZ 5000"]),
+  });
+  assert.deepEqual(r.filed, ["ZZZ 3010"]);
+  assert.deepEqual(r.moved, ["ZZZ-3010-representative-syllabus.md"]);
+  assert.equal(
+    fs.readFileSync(
+      path.join(done, "ZZZ-3010-representative-syllabus.md"),
+      "utf8",
+    ),
+    PROFILE,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"),
+    PROFILE,
+  );
+  // Rejected, still-being-written and unrelated files stay to be seen.
+  assert.deepEqual(
+    fs
+      .readdirSync(src)
+      .filter((f) => f.endsWith(".md"))
+      .sort(),
+    [
+      "ZZZ-4000-representative-syllabus.md",
+      "ZZZ-5000-representative-syllabus.md",
+      "collection-notes.md",
+    ],
+  );
+});
+
+test("with doneDir, an already-filed unchanged syllabus is moved too", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["ZZZ 3010"]);
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    doneDir: path.join(src, "ingested"),
+    known,
+  });
+  assert.deepEqual(r.unchanged, ["ZZZ 3010"]);
+  assert.deepEqual(r.moved, ["ZZZ-3010-representative-syllabus.md"]);
+});
+
+test("doneDir never overwrites: a name already there keeps its file, the new one is stamped", () => {
+  const { src, dest } = dirs();
+  const done = path.join(src, "ingested");
+  fs.mkdirSync(done);
+  put(done, "ZZZ-3010-representative-syllabus.md", "an older version");
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    doneDir: done,
+    known: new Set(["ZZZ 3010"]),
+  });
+  const files = fs.readdirSync(done).sort();
+  assert.equal(files.length, 2);
+  assert.equal(
+    fs.readFileSync(
+      path.join(done, "ZZZ-3010-representative-syllabus.md"),
+      "utf8",
+    ),
+    "an older version",
+  );
+  const stamped = files.find(
+    (f) => f !== "ZZZ-3010-representative-syllabus.md",
+  )!;
+  assert.match(stamped, /^ZZZ-3010-representative-syllabus\..+\.md$/);
+  assert.equal(fs.readFileSync(path.join(done, stamped), "utf8"), PROFILE);
+});
+
+test("a move that fails leaves that syllabus where it is and the run goes on", () => {
+  const { src, dest } = dirs();
+  const done = path.join(src, "ingested");
+  fs.writeFileSync(done, "not a folder");
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  put(
+    src,
+    "ZZZ-4000-representative-syllabus.md",
+    PROFILE.replace("ZZZ 3010", "ZZZ 4000"),
+  );
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    doneDir: done,
+    known: new Set(["ZZZ 3010", "ZZZ 4000"]),
+  });
+  assert.deepEqual(r.filed, ["ZZZ 3010", "ZZZ 4000"]);
+  assert.deepEqual(r.moved, []);
+  assert.equal(r.notMoved.length, 2);
+  assert.ok(
+    fs.existsSync(path.join(src, "ZZZ-3010-representative-syllabus.md")),
+  );
+});
+
+test("a syllabus saved again as it is moved stays, to be filed next run", () => {
+  const { src, dest } = dirs();
+  const done = path.join(src, "ingested");
+  const file = path.join(src, "ZZZ-3010-representative-syllabus.md");
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  const link = fs.linkSync;
+  // An editor's save lands between the check and the link.
+  fs.linkSync = ((a: fs.PathLike, b: fs.PathLike) => {
+    fs.writeFileSync(`${file}.new`, "version 2");
+    fs.renameSync(`${file}.new`, file);
+    return link(a, b);
+  }) as typeof fs.linkSync;
+  try {
+    ingestCourseProfiles({
+      srcDir: src,
+      destDir: dest,
+      doneDir: done,
+      known: new Set(["ZZZ 3010"]),
+    });
+  } finally {
+    fs.linkSync = link;
+  }
+  assert.equal(fs.readFileSync(file, "utf8"), "version 2");
+  assert.deepEqual(fs.existsSync(done) ? fs.readdirSync(done) : [], []);
+});

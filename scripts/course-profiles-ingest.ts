@@ -9,6 +9,7 @@
 // edu.clemson.advising-mcp.course-profiles runs it that way every 10 minutes
 // while the folder fills.
 import fs from "node:fs";
+import path from "node:path";
 
 import Database from "better-sqlite3";
 
@@ -37,13 +38,22 @@ const known = new Set(
 );
 cat.close();
 
-const r = ingestCourseProfiles({ srcDir, destDir: COURSE_PROFILES_DIR, known });
+// A syllabus whose profile is on file moves to <folder>/ingested/, so the
+// folder holds only what is still to be absorbed (Chip, 2026-12-04).
+const r = ingestCourseProfiles({
+  srcDir,
+  destDir: COURSE_PROFILES_DIR,
+  doneDir: path.join(srcDir, "ingested"),
+  known,
+});
 console.log(
   `filed ${r.filed.length}, unchanged ${r.unchanged.length}, ` +
     `waiting ${r.waiting.length}, rejected ${r.rejected.length}, ` +
     `ignored ${r.ignored.length}`,
 );
 if (r.filed.length) console.log(`filed: ${r.filed.join(", ")}`);
+if (r.moved.length) console.log(`moved to ingested/: ${r.moved.length}`);
+for (const x of r.notMoved) console.log(`not moved: ${x}`);
 if (r.waiting.length)
   console.log(`still being written: ${r.waiting.join(", ")}`);
 for (const x of r.rejected) console.log(`rejected: ${x}`);
