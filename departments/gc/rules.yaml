@@ -12,21 +12,49 @@ programs:
 slots:
   - slot_type: "Specialty Area Requirement"
     allow:
-      - { code: "COMM 3220", note: "Communication Design — advisor list (Brand Comm)" }
-      - { code: "COMM 3550", note: "Intro to Public Relations — advisor list (Brand Comm)" }
-      - { code: "COMM 4260", note: "Social Media & Sport Comm — advisor list (Brand Comm)" }
-      - { code: "GC 3610", note: "Client Relations Management — advisor list (Brand Comm); re-diff 2026-07-23" }
-      - { code: "MKT 4200", note: "Professional Selling — advisor list (Sales & Marketing)" }
-      - { code: "MKT 4210", note: "Technical Selling — advisor list (Sales & Marketing)" }
-      - { code: "MKT 4290", note: "Public & Non-profit Marketing — advisor list (Brand Comm)" }
-      - { code: "PKSC 3689", note: "Packaging and Society — advisor list (Packaging)" }
+      - {
+          code: "COMM 3220",
+          note: "Communication Design — advisor list (Brand Comm)",
+        }
+      - {
+          code: "COMM 3550",
+          note: "Intro to Public Relations — advisor list (Brand Comm)",
+        }
+      - {
+          code: "COMM 4260",
+          note: "Social Media & Sport Comm — advisor list (Brand Comm)",
+        }
+      - {
+          code: "GC 3610",
+          note: "Client Relations Management — advisor list (Brand Comm); re-diff 2026-07-23",
+        }
+      - {
+          code: "MKT 4200",
+          note: "Professional Selling — advisor list (Sales & Marketing)",
+        }
+      - {
+          code: "MKT 4210",
+          note: "Technical Selling — advisor list (Sales & Marketing)",
+        }
+      - {
+          code: "MKT 4290",
+          note: "Public & Non-profit Marketing — advisor list (Brand Comm)",
+        }
+      - {
+          code: "PKSC 3689",
+          note: "Packaging and Society — advisor list (Packaging)",
+        }
     deny: []
   # `form: substitution` = counts only with a course substitution form.
   # With the form, GC 4440 counts for BOTH its own GC requirement and Global
   # Challenges — a double-dip, like the other Global Challenges exceptions.
   - slot_type: "Global Challenges Requirement"
     allow:
-      - { code: "GC 4440", note: "counts with a course substitution form (3000-level or higher Global Challenges) — Chip, 2026-11-22", form: "substitution" }
+      - {
+          code: "GC 4440",
+          note: "counts with a course substitution form (3000-level or higher Global Challenges) — Chip, 2026-11-22",
+          form: "substitution",
+        }
     deny: []
 
 # The GC faculty roster — Chip's list (2026-08-31), the department's own
@@ -119,3 +147,8 @@ planning:
       ]
     text: "No 4-credit GC course with a lab in an internship term (GC 1040, 2070, 3400, 4060, 4070, 4400, 4440); 3-credit GC lab courses are allowed."
     source: "Chip, 2026-10-27; GC 4070 confirmed 2026-11-11"
+  - kind: class_summer
+    around: ["GC 3500", "GC 4500"]
+    max_credits: 16
+    text: "Suggest a summer of classes (up to 16 credits across Summer I and II) in the summer just before or just after each internship taken in spring or fall; an internship taken in summer gets none."
+    source: "Chip, 2026-12-03 (suggest-classes Part 2; placed in GC's planning rules 2026-12-03)"

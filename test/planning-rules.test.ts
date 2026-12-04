@@ -46,6 +46,12 @@ test("each planning rule kind parses", () => {
       when_any: ["GC 3500"],
       courses: ["GC 1040"],
     },
+    {
+      ...base,
+      kind: "class_summer",
+      around: ["GC 3500", "GC 4500"],
+      max_credits: 16,
+    },
   ]);
   assert.deepEqual(
     rules.map((r) => r.kind),
@@ -56,6 +62,7 @@ test("each planning rule kind parses", () => {
       "before",
       "term_load",
       "term_excludes",
+      "class_summer",
     ],
   );
   assert.equal(rules[0].text, "A sentence.");
@@ -167,11 +174,32 @@ test("GC's recorded planning rules are served with their sentences and sources",
     "before",
     "before",
     "before",
+    "class_summer",
     "same_term",
     "same_term",
     "term_excludes",
     "term_load",
   ]);
+  const summer = b.planning.find((r) => r.kind === "class_summer") as {
+    around?: string[];
+    max_credits?: number;
+  };
+  assert.deepEqual(summer.around, ["GC 3500", "GC 4500"]);
+  assert.equal(summer.max_credits, 16);
+  assert.deepEqual(
+    kinds.filter((k) => k !== "class_summer"),
+    [
+      "at_most_in_season",
+      "avoid_same_term",
+      "before",
+      "before",
+      "before",
+      "same_term",
+      "same_term",
+      "term_excludes",
+      "term_load",
+    ],
+  );
   for (const r of b.planning) {
     assert.ok(r.text.length > 10, `${r.kind} has a sentence`);
     assert.ok(r.source.length > 5, `${r.kind} names its source`);
@@ -310,5 +338,26 @@ test("review: parser gaps are closed", () => {
         },
       ]),
     /preferred_other_credits cannot exceed max_other_credits/,
+  );
+});
+
+test("class_summer: a malformed rule is an error", () => {
+  const ok = {
+    ...base,
+    kind: "class_summer",
+    around: ["GC 3500"],
+    max_credits: 16,
+  };
+  assert.throws(
+    () => parsePlanningRules([{ ...ok, max_credits: 0 }]),
+    /max_credits must be at least 1/,
+  );
+  assert.throws(
+    () => parsePlanningRules([{ ...ok, around: [] }]),
+    /around must be a list/,
+  );
+  assert.throws(
+    () => parsePlanningRules([{ ...ok, season: "summer" }]),
+    /unknown field "season"/,
   );
 });

@@ -1377,6 +1377,87 @@ export function scheduleCourseFacts(code: string): {
   return null;
 }
 
+export interface SummerHalf {
+  year: number;
+  /** Banner's part of term: "1" is the full summer; a mini-session (MMA–MMD)
+   *  is "other", with Banner's code. */
+  half: "H1" | "H2" | "full" | "other";
+  part_of_term?: string;
+}
+
+/**
+ * Which part of summer each course ran in, for each of the newest `limit`
+ * held summers, newest first (Cob_advisor for suggest-classes Part 2; Chip,
+ * 2026-12-03: Summer I → Summer II chains, and a warning when a course's half
+ * has moved — GC 4480 ran H2, full, full, H1). Every section counts, labs
+ * included. A course with no section in those summers is absent; `years` says
+ * which summers were read.
+ */
+export function summerHalves(
+  codes: readonly string[],
+  limit = 5,
+): { years: number[]; courses: Map<string, SummerHalf[]> } {
+  const want = new Map<string, string>();
+  for (const c of codes) {
+    const k = courseKey(c);
+    if (k) want.set(k.replace(" ", ""), k);
+  }
+  let held: string[];
+  try {
+    held = fs
+      .readdirSync(scheduleDir())
+      .filter((f) => /^\d{4}05\.db$/.test(f))
+      .map((f) => f.slice(0, 6))
+      .sort()
+      .reverse();
+  } catch {
+    held = [];
+  }
+  const years: number[] = [];
+  const courses = new Map<string, SummerHalf[]>();
+  for (const t of held) {
+    if (years.length >= limit) break;
+    const db = openScheduleDb(t);
+    if (!db) continue;
+    try {
+      if (!snapshotHasColumn(db, "part_of_term")) continue;
+      years.push(Number(t.slice(0, 4)));
+      if (want.size === 0) continue;
+      const rows = db
+        .prepare(
+          `SELECT DISTINCT subject_course, part_of_term FROM sections
+            WHERE term = ? AND part_of_term IS NOT NULL
+              AND subject_course IN (${[...want.keys()].map(() => "?").join(",")})
+            ORDER BY part_of_term`,
+        )
+        .all(t, ...want.keys()) as {
+        subject_course: string;
+        part_of_term: string;
+      }[];
+      for (const r of rows) {
+        const code = want.get(r.subject_course)!;
+        const p = r.part_of_term;
+        const entry: SummerHalf =
+          p === "H1" || p === "H2"
+            ? { year: years[years.length - 1], half: p }
+            : p === "1"
+              ? { year: years[years.length - 1], half: "full" }
+              : {
+                  year: years[years.length - 1],
+                  half: "other",
+                  part_of_term: p,
+                };
+        const list = courses.get(code) ?? [];
+        list.push(entry);
+        courses.set(code, list);
+      }
+    } finally {
+      db.close();
+    }
+  }
+  return { years, courses };
+}
+
 /**
  * The courses carrying each tag in the newest held term whose tags were read
  * in full (logic review 2026-12-02: a catalog year's gen-ed list misses

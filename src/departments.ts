@@ -80,6 +80,10 @@ export type PlanningRule = { text: string; source: string } &
         preferred_other_credits: number;
       }
     | { kind: "term_excludes"; when_any: string[]; courses: string[] }
+    /** A suggestion for the advisor, not a constraint: a summer of classes
+     *  (up to max_credits across Summer I and II) in the summer just before
+     *  or just after each `around` course taken in spring or fall. */
+    | { kind: "class_summer"; around: string[]; max_credits: number }
   );
 
 export interface DepartmentRules {
@@ -178,6 +182,7 @@ const RULE_FIELDS: Record<string, readonly string[]> = {
     "preferred_other_credits",
   ],
   term_excludes: ["when_any", "courses"],
+  class_summer: ["around", "max_credits"],
 };
 
 export function parsePlanningRules(raw: unknown): PlanningRule[] {
@@ -279,6 +284,17 @@ export function parsePlanningRules(raw: unknown): PlanningRule[] {
           when_any: codes("when_any"),
           courses: codes("courses"),
         };
+      case "class_summer": {
+        const max = int("max_credits");
+        if (max < 1) throw new Error(`${at}: max_credits must be at least 1`);
+        return {
+          kind: o.kind,
+          text,
+          source,
+          around: codes("around"),
+          max_credits: max,
+        };
+      }
       default:
         throw new Error(`${at}: unknown kind ${JSON.stringify(o.kind)}`);
     }

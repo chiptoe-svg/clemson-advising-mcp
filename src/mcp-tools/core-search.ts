@@ -44,6 +44,7 @@ import {
   getSectionsByCrn,
   writeScheduleSlice,
   scheduleCourseFacts,
+  summerHalves as summerHalvesLive,
 } from "../clemson-schedule-db.js";
 import {
   querySectionsEngine,
@@ -1496,12 +1497,17 @@ const GET_COURSE_FACTS_DESCRIPTION =
   "catalog's repeat rule read from its description; no means the " +
   "description has no repeat statement. unknown means it hints at one " +
   "(topics vary, a credit maximum) or the wording was not understood, " +
-  "never that the course cannot be repeated.";
+  "never that the course cannot be repeated. summer_halves: the part of " +
+  "summer each section ran in, for each summer in summer_years (the newest " +
+  "five held, newest first) — H1 (Summer I), H2 (Summer II), full, or " +
+  "other (a Banner mini-session, named in part_of_term); labs included. A " +
+  "course with no summer_halves ran in none of summer_years.";
 
 /** Injectable for tests — defaults to the real catalog lookups. */
 export interface GetCourseFactsDeps {
   getGcCourse: typeof getGcCourseLive;
   findCoreqs: typeof findCoreqsLive;
+  summerHalves: typeof summerHalvesLive;
 }
 
 export function makeGetCourseFacts(
@@ -1509,6 +1515,7 @@ export function makeGetCourseFacts(
 ): McpToolDefinition {
   const getCourse = deps.getGcCourse ?? getGcCourseLive;
   const findCoreqs = deps.findCoreqs ?? findCoreqsLive;
+  const summerHalves = deps.summerHalves ?? summerHalvesLive;
   return {
     operation: "clemson.course_facts",
     category: "core",
@@ -1567,6 +1574,7 @@ export function makeGetCourseFacts(
       try {
         const courses: Record<string, unknown>[] = [];
         const reviews = ruleFieldsFor(codes, { expr: true });
+        const summers = summerHalves(codes);
         for (const code of codes) {
           const c = (await getCourse(code)) as Record<string, unknown> | null;
           if (c === null || c === undefined) {
@@ -1587,10 +1595,13 @@ export function makeGetCourseFacts(
           // Same convention as get-course-details: absent means "none listed".
           const coreqs = findCoreqs(code);
           if (coreqs.length > 0) entry.coreqs = coreqs;
+          const halves = summers.courses.get(code);
+          if (halves) entry.summer_halves = halves;
           courses.push(entry);
         }
         return okJson({
           courses,
+          summer_years: summers.years,
           _note:
             '"found": false means the published catalog has no such course ' +
             "code — a data absence, never an outage; an unavailable catalog " +
