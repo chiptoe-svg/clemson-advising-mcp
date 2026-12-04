@@ -486,8 +486,10 @@ const EXPECTED_DESCRIPTION =
   "rule cannot be decided from the structured data (an OR it cannot settl" +
   "e, a standing, consent, major or admission gate, text that did not par" +
   "se, or a course not in the catalog); READ `prereqText` and say what th" +
-  "e rule actually is rather than reporting the student ineligible. Rough" +
-  "ly a third of Clemson courses with prerequisites fall in this class. R" +
+  "e rule actually is rather than reporting the student ineligible. prere" +
+  "qText is the rule get-course-details states as prereq_rule; prereqNote" +
+  ", when present, is the catalog's differing wording — say it only if th" +
+  "e student asks. R" +
   "equires requirement — a catalog slot name, or any Degree Works require" +
   "ment of the program by name or id (e.g. 'Arts and Humanities (Literatu" +
   "re)', 'Global Challenges'): then the sections listed are those whose c" +
@@ -988,4 +990,45 @@ test("a course missing from the catalog is undetermined, not eligible (2026-11-2
   const s = out.sections.find((x: any) => x.crn === "90024");
   assert.ok(s, "the uncatalogued fixture section must be returned");
   assert.equal(s.prereqEligible, "undetermined");
+});
+
+// --- Banner's composed rule (Chip, 2026-12-04) -------------------------------
+// find-requirement-sections read the catalog wording while get-course-details
+// stated Banner's composed rule, so a label could contradict the answer.
+// Eligibility now follows the composed rule; where the catalog says more,
+// prereqNote carries its wording.
+
+test("eligibility follows Banner's composed rule; the catalog's stricter wording is a note", async () => {
+  const { openBannerPrereqDb } = await import("../src/banner-prereqs.ts");
+  const file = path.join(TMP, "banner-prereqs.db");
+  const b = openBannerPrereqDb(file);
+  // GC 3060: the catalog says GC 3010 and GC 3020; Banner only GC 3010.
+  b.prepare("INSERT INTO banner_prereq VALUES ('202701', ?, 'x', ?)").run(
+    "GC 3060",
+    JSON.stringify([
+      {
+        andOr: null,
+        open: 0,
+        test: null,
+        score: null,
+        subject: "GC",
+        number: "3010",
+        level: "Undergraduate",
+        grade: "D",
+        close: 0,
+      },
+    ]),
+  );
+  b.close();
+  const prior = process.env.BANNER_PREREQS_DB;
+  process.env.BANNER_PREREQS_DB = file;
+  try {
+    const s = await twoPrereqSection(["GC 3010"]);
+    assert.equal(s.prereqEligible, "eligible");
+    assert.equal(s.prereqText, "GC 3010");
+    assert.match(s.prereqNote, /GC 3010 and GC 3020/);
+  } finally {
+    if (prior === undefined) delete process.env.BANNER_PREREQS_DB;
+    else process.env.BANNER_PREREQS_DB = prior;
+  }
 });

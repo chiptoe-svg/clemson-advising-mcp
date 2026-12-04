@@ -32,6 +32,8 @@ export interface CourseRuleFacts {
   /** The rule to check (prereqRules): Banner's for the current term, else
    *  a reviewed expression still current against prereqText. */
   reviewed: string | null;
+  /** Banner's rule only: the catalog's differing wording (prereq_note). */
+  note?: string;
 }
 
 export interface StudentCourses {
@@ -264,6 +266,9 @@ export function loadRuleFacts(
                   : r.prereq_text,
               flat,
               reviewed: rule?.expr ?? null,
+              ...(rule?.source === "banner" && rule.note
+                ? { note: rule.note }
+                : {}),
             },
       );
     }

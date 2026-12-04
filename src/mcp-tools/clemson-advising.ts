@@ -26,7 +26,7 @@ import {
 } from "../gc-curriculum.js";
 import { normalizeCourseCode } from "../catalog-read.js";
 import { UNTIMED_FILTER_NOTE } from "./section-query.js";
-import { prereqEligibility } from "../prereq-eligibility.js";
+import { loadRuleFacts, prereqEligibility } from "../prereq-eligibility.js";
 import { assertMcpOperation } from "./permissions.js";
 import { registerTools } from "./server.js";
 import { bySubject, pageOf, rankCourses } from "../requirement-ranking.js";
@@ -310,8 +310,10 @@ export function makeFindRequirementSections(
         "structured data (an OR it cannot settle, a standing, consent, major " +
         "or admission gate, text that did not parse, or a course not in the " +
         "catalog); READ `prereqText` and say what the rule " +
-        "actually is rather than reporting the student ineligible. Roughly a " +
-        "third of Clemson courses with prerequisites fall in this class. " +
+        "actually is rather than reporting the student ineligible. " +
+        "prereqText is the rule get-course-details states as prereq_rule; " +
+        "prereqNote, when present, is the catalog's differing wording — say " +
+        "it only if the student asks. " +
         "Requires requirement — a catalog slot name, or any Degree Works " +
         "requirement of the program by name or id (e.g. 'Arts and " +
         "Humanities (Literature)', 'Global Challenges'): then the sections " +
@@ -837,9 +839,35 @@ export function makeFindRequirementSections(
           .all(...subjectCourses) as CourseRow[];
         const courseMap = new Map(courseRows.map((c) => [normCode(c.code), c]));
         const completedSet = new Set(completedCoursesArr.map(normCode));
+        // The rule get-course-details states — Banner's, composed with the
+        // catalog's conditions — so a label never contradicts the answer
+        // (Chip, 2026-12-04). Unreadable: the catalog wording, as before.
+        const rules = loadRuleFacts(courseRows.map((c) => c.code));
+        const spaced = new Set(
+          completedCoursesArr.map((c) =>
+            c
+              .toUpperCase()
+              .replace(/^([A-Z]{2,5})\s*(\d{4}[A-Z]?)$/, "$1 $2")
+              .trim(),
+          ),
+        );
+        const student = {
+          completed: spaced,
+          inProgress: new Set<string>(),
+          sameTerm: new Set<string>(),
+        };
 
         const sections = merged.map((s) => {
           const courseInfo = courseMap.get(normCode(s.subjectCourse));
+          const facts = courseInfo ? rules?.get(courseInfo.code) : undefined;
+          if (rules && courseInfo)
+            return {
+              ...s,
+              prereqEligible: prereqEligibility(facts ?? null, student)
+                .prereq_eligibility,
+              prereqText: facts?.prereqText ?? null,
+              ...(facts?.note ? { prereqNote: facts.note } : {}),
+            };
           return {
             ...s,
             prereqEligible: checkPrereqEligible(
