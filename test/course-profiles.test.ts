@@ -387,3 +387,42 @@ test("a syllabus saved again as it is moved stays, to be filed next run", () => 
   assert.equal(fs.readFileSync(file, "utf8"), "version 2");
   assert.deepEqual(fs.existsSync(done) ? fs.readdirSync(done) : [], []);
 });
+
+const CAPTURED = PROFILE.replace(
+  "Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.",
+  "Course profile from the GC curriculum tool capture (instructor, 2026-10-07).",
+);
+
+test("a curriculum-tool profile replaces a syllabus draft", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["ZZZ 3010"]);
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  put(src, "ZZZ-3010-curriculum-capture.md", CAPTURED);
+  fs.rmSync(path.join(src, "ZZZ-3010-representative-syllabus.md"));
+  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(r.filed, ["ZZZ 3010"]);
+  assert.equal(
+    fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"),
+    CAPTURED,
+  );
+});
+
+test("a syllabus draft never replaces a curriculum-tool profile", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["ZZZ 3010"]);
+  put(src, "ZZZ-3010-curriculum-capture.md", CAPTURED);
+  ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  fs.rmSync(path.join(src, "ZZZ-3010-curriculum-capture.md"));
+  put(src, "ZZZ-3010-representative-syllabus.md", PROFILE);
+  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(r.filed, []);
+  assert.match(
+    r.rejected.join("\n"),
+    /ZZZ-3010-representative-syllabus.md: a curriculum-tool profile is on file/,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(dest, "ZZZ-3010.md"), "utf8"),
+    CAPTURED,
+  );
+});

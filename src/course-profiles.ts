@@ -11,6 +11,9 @@ import { STATE_DIR } from "./config-mcp.js";
 
 export const COURSE_PROFILES_DIR = path.join(STATE_DIR, "course-profiles");
 
+/** The basis line of a profile made from the GC curriculum tool's capture. */
+const CAPTURE = /^Course profile from the GC curriculum tool capture\b/m;
+
 /** The parts a caller can ask for, in the order they are offered. */
 export const PROFILE_PARTS = [
   "outcomes",
@@ -195,7 +198,14 @@ export function ingestCourseProfiles(opts: {
     }
     const dest = path.join(opts.destDir, fileFor(code));
     if (fs.existsSync(dest)) {
-      if (fs.readFileSync(dest, "utf8") === md) {
+      const filed = fs.readFileSync(dest, "utf8");
+      // An instructor's capture outranks a draft read from syllabi (Chip,
+      // 2026-12-04): a capture replaces a draft, never the reverse.
+      if (CAPTURE.test(filed) && !CAPTURE.test(md)) {
+        out.rejected.push(`${name}: a curriculum-tool profile is on file`);
+        continue;
+      }
+      if (filed === md) {
         out.unchanged.push(code);
         moveDone(name, md);
         continue;
