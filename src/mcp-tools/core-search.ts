@@ -176,10 +176,13 @@ const getCourseDetailsDescription = (hint: string) =>
   "differ, textbooks), expectations, advising (term-planning cautions, " +
   "prerequisites, seat pressure), topics, catalog_text, schedule (one " +
   "section's printed schedule), capture (curriculum capture notes), other, " +
-  "or all. A special-project course (GC 1990, 2990, 3990, 4900, 4990) is " +
-  "a different course for each topic: its profile is profile.by_topic, " +
-  "one entry per topic with its title; topic (a section title, e.g. " +
-  "'Analog Photography') keeps only the matching topic. " +
+  "or all. A topics course (Selected/Special Topics, Special Projects, " +
+  "Creative Inquiry; GC 1990, 2990, 3990, 4900, 4990) is a different " +
+  "course for each topic: profile.by_topic has one entry per topic with " +
+  "its title, beside any whole-course profile; topic (a section title, " +
+  "e.g. 'Analog Photography' or Banner's shortened 'Proactive Selling') " +
+  "keeps only the matching topic. Sections often carry a topic title the " +
+  "profiles don't have: no match means no profile for that topic. " +
   RULE_FIELDS_NOTE;
 
 // ---------------------------------------------------------------------------

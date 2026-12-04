@@ -33,11 +33,13 @@ if (!fs.existsSync(srcDir)) {
   process.exit(1);
 }
 const cat = new Database(CATALOG_DB, { readonly: true });
-const known = new Set(
-  (cat.prepare("SELECT code FROM course").all() as { code: string }[]).map(
-    (r) => r.code,
-  ),
-);
+const rows = cat.prepare("SELECT code, title FROM course").all() as {
+  code: string;
+  title: string | null;
+}[];
+const known = new Set(rows.map((r) => r.code));
+// Catalog titles mark topics courses, whose topics are filed one by one.
+const titles = new Map(rows.map((r) => [r.code, r.title ?? ""]));
 cat.close();
 
 // A syllabus whose profile is on file moves to <folder>/ingested/, so the
@@ -47,6 +49,7 @@ const r = ingestCourseProfiles({
   destDir: COURSE_PROFILES_DIR,
   doneDir: path.join(srcDir, "ingested"),
   known,
+  titles,
 });
 console.log(
   `filed ${r.filed.length}, unchanged ${r.unchanged.length}, ` +

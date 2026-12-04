@@ -19,6 +19,7 @@ import {
   COURSE_PROFILES_DIR,
   parseCourseProfile,
   TOPIC_COURSES,
+  TOPIC_TITLE,
 } from "./course-profiles.js";
 import { campusClient, type SemanticClient } from "./course-semantic.js";
 
@@ -90,7 +91,10 @@ export async function checkProfiles(opts: {
     reports[it.f] = qualityReport(it.md, {
       title: it.catalogTitle,
       similarity: sims[i],
-      topic: TOPIC_COURSES.has(it.code),
+      topic:
+        it.f.includes("--") ||
+        TOPIC_COURSES.has(it.code) ||
+        TOPIC_TITLE.test(it.catalogTitle ?? ""),
     });
   });
 

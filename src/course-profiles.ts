@@ -116,6 +116,41 @@ export const TOPIC_COURSES: ReadonlySet<string> = new Set([
   "GC 4990",
 ]);
 
+/** A catalog title that marks a topics course: each section may be a
+ *  different course under its own title (Chip, 2026-12-04: "treat MKT 4950
+ *  like GC 4900 ... many sections will have alternative names"). */
+export const TOPIC_TITLE =
+  /selected topics|special topics|special projects|creative inquiry|topics in\b/i;
+
+/** Words a topics course's generic name is made of: a profile titled only
+ *  with these (and the catalog title's own words) names no topic. */
+const GENERIC = new Set([
+  "selected",
+  "special",
+  "topics",
+  "topic",
+  "projects",
+  "project",
+  "creative",
+  "inquiry",
+  "independent",
+  "study",
+  "course",
+  "profile",
+  "in",
+  "of",
+  "and",
+]);
+
+/** The topic a profile's title names, or "" when it is only the course's
+ *  generic name ("Special Topics", "Creative Inquiry", "Course profile"). */
+export function namedTopic(title: string, catalogTitle = ""): string {
+  const own = new Set(words(catalogTitle));
+  return words(title).some((w) => !GENERIC.has(w) && !own.has(w))
+    ? title.trim()
+    : "";
+}
+
 /** Courses that take no profile: an independent study is a different course
  *  every term (Chip, 2026-12-04: GC 4510). */
 export const NO_PROFILE: ReadonlySet<string> = new Set(["GC 4510"]);
@@ -160,6 +195,8 @@ export function ingestCourseProfiles(opts: {
   srcDir: string;
   destDir: string;
   known: Set<string>;
+  /** Catalog titles, which mark a topics course (TOPIC_TITLE). */
+  titles?: ReadonlyMap<string, string>;
   now?: number;
   /** Where a syllabus goes once its profile is on file (Chip, 2026-12-04:
    *  the hot folder keeps only what is still to be absorbed). */
@@ -253,13 +290,15 @@ export function ingestCourseProfiles(opts: {
       );
       continue;
     }
-    const topical = TOPIC_COURSES.has(code);
-    if (topical && !title) {
-      out.rejected.push(`${name}: ${code} needs a topic title`);
-      continue;
-    }
-    const file = fileFor(code, topical ? title : "");
-    const label = topical ? `${code}: ${title}` : code;
+    // A topics course files each named topic on its own; a profile titled
+    // only with the generic name is the whole course's.
+    const catalogTitle = opts.titles?.get(code) ?? "";
+    const topic =
+      TOPIC_COURSES.has(code) || TOPIC_TITLE.test(catalogTitle)
+        ? namedTopic(title, catalogTitle)
+        : "";
+    const file = fileFor(code, topic);
+    const label = topic ? `${code}: ${topic}` : code;
     const dest = path.join(opts.destDir, file);
     if (fs.existsSync(dest)) {
       const filed = fs.readFileSync(dest, "utf8");
@@ -336,33 +375,29 @@ export function courseProfile(
 ): ServedProfile | null {
   const code = courseCode(course);
   if (!code) return null;
-  if (TOPIC_COURSES.has(code)) {
-    const prefix = fileFor(code).slice(0, -3) + "--";
-    let files: string[];
-    try {
-      files = fs
-        .readdirSync(dir)
-        .filter((f) => f.startsWith(prefix) && f.endsWith(".md"));
-    } catch {
-      return null;
-    }
-    if (files.length === 0) return null;
-    const topics = files
-      .map((f) => {
-        const md = fs.readFileSync(path.join(dir, f), "utf8");
-        return { title: parseCourseProfile(md).title, ...served(md, include) };
-      })
-      .filter((t) => !opts.topic || topicMatches(t.title, opts.topic))
-      .sort((a, b) => a.title.localeCompare(b.title));
-    return { by_topic: topics };
-  }
-  let md: string;
+  // Topic profiles are found by file name, so any course can have them.
+  const prefix = fileFor(code).slice(0, -3) + "--";
+  let files: string[];
   try {
-    md = fs.readFileSync(path.join(dir, fileFor(code)), "utf8");
+    files = fs.readdirSync(dir);
   } catch {
     return null;
   }
-  return served(md, include);
+  const topicFiles = files.filter(
+    (f) => f.startsWith(prefix) && f.endsWith(".md"),
+  );
+  const whole = files.includes(fileFor(code))
+    ? served(fs.readFileSync(path.join(dir, fileFor(code)), "utf8"), include)
+    : null;
+  if (topicFiles.length === 0) return whole;
+  const topics = topicFiles
+    .map((f) => {
+      const md = fs.readFileSync(path.join(dir, f), "utf8");
+      return { title: parseCourseProfile(md).title, ...served(md, include) };
+    })
+    .filter((t) => !opts.topic || topicMatches(t.title, opts.topic))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  return { ...(whole ?? {}), by_topic: topics };
 }
 
 function served(md: string, include: readonly string[]): ServedProfile {

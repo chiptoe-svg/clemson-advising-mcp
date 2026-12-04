@@ -479,7 +479,7 @@ test("each topic of a special-project course is filed and served on its own", ()
   );
 });
 
-test("a topic profile without its own title is rejected", () => {
+test("a special-project profile without a topic title is the whole course's", () => {
   const { src, dest } = dirs();
   put(
     src,
@@ -491,8 +491,96 @@ test("a topic profile without its own title is rejected", () => {
     destDir: dest,
     known: new Set(["GC 4900"]),
   });
-  assert.deepEqual(r.filed, []);
-  assert.match(r.rejected.join("\n"), /GC 4900 needs a topic title/);
+  assert.deepEqual(r.filed, ["GC 4900"]);
+  assert.ok(fs.existsSync(path.join(dest, "GC-4900.md")));
+});
+
+// Any topics course by its catalog title (Chip, 2026-12-04: "treat MKT 4950
+// like GC 4900 ... many sections will have alternative names").
+const TITLES = new Map([
+  ["ZZZ 4950", "Selected Topics in Testing"],
+  ["ZZZ 3010", "Test Course"],
+]);
+const titled = (head: string) =>
+  PROFILE.replace("# ZZZ 3010: Test Course", head);
+
+test("a topics course by its catalog title files each named topic on its own", () => {
+  const { src, dest } = dirs();
+  put(
+    src,
+    "ZZZ-4950-a-representative-syllabus.md",
+    titled("# ZZZ 4950: Applied Selling II"),
+  );
+  put(
+    src,
+    "ZZZ-4950-b-representative-syllabus.md",
+    titled("# ZZZ 4950: Proactive Selling"),
+  );
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(TITLES.keys()),
+    titles: TITLES,
+  });
+  assert.deepEqual(r.filed, [
+    "ZZZ 4950: Applied Selling II",
+    "ZZZ 4950: Proactive Selling",
+  ]);
+  const p = courseProfile("ZZZ 4950", [], dest)!;
+  assert.deepEqual(
+    p.by_topic!.map((t) => t.title),
+    ["Applied Selling II", "Proactive Selling"],
+  );
+  const one = courseProfile("ZZZ 4950", [], dest, {
+    topic: "Proactive Selling",
+  })!;
+  assert.deepEqual(
+    one.by_topic!.map((t) => t.title),
+    ["Proactive Selling"],
+  );
+});
+
+test("a topics course's profile titled only with the generic name is the whole course's", () => {
+  const { src, dest } = dirs();
+  put(
+    src,
+    "ZZZ-4950-representative-syllabus.md",
+    titled("# ZZZ 4950: Selected Topics"),
+  );
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(TITLES.keys()),
+    titles: TITLES,
+  });
+  assert.deepEqual(r.filed, ["ZZZ 4950"]);
+  assert.ok(fs.existsSync(path.join(dest, "ZZZ-4950.md")));
+});
+
+test("a course with a whole-course profile and topic profiles serves both", () => {
+  const { src, dest } = dirs();
+  put(
+    src,
+    "ZZZ-4950-representative-syllabus.md",
+    titled("# ZZZ 4950: Selected Topics"),
+  );
+  put(
+    src,
+    "ZZZ-4950-b-representative-syllabus.md",
+    titled("# ZZZ 4950: Proactive Selling"),
+  );
+  ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(TITLES.keys()),
+    titles: TITLES,
+  });
+  const p = courseProfile("ZZZ 4950", [], dest)!;
+  assert.equal(typeof p.summary, "string");
+  assert.deepEqual(
+    p.by_topic!.map((t) => t.title),
+    ["Proactive Selling"],
+  );
 });
 
 test("emails and phone numbers are removed before a profile is filed; a re-run is still unchanged", () => {
