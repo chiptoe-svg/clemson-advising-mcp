@@ -338,8 +338,39 @@ test("query narrows the requirement's courses to those about the topic", async (
   assert.equal(b.applied_constraints.query, "printing");
 });
 
-test("a query no requirement course matches says so and lists nothing", async () => {
+// Review 2026-12-04, finding 2: a short list is read whole — never "no
+// course is about X" when the words just did not match.
+test("a query that matches no course's words keeps a short list whole and says so", async () => {
   const b = await ok("Global Challenges", { query: "basketweaving" });
-  assert.deepEqual(b.sections, []);
-  assert.match(b.note, /basketweaving/);
+  assert.deepEqual(courses(b), ["HIST3210", "MKT3030"]);
+  assert.match(b.note, /uses the words "basketweaving"/);
+  assert.doesNotMatch(b.note, /is about/);
+});
+
+// Finding 6: the subjects note fires only when subjects emptied the list.
+test("subjects that hold courses never get a 'no course is in' note", async () => {
+  const b = await ok("Global Challenges", {
+    subjects: ["HIST"],
+    query: "basketweaving",
+  });
+  assert.doesNotMatch(b.note ?? "", /No course of this requirement is in/);
+});
+
+// Finding 7: the any-major path echoes what it applied.
+test("the any-major answer echoes subjects and query", async () => {
+  const r = (await findRequirementSections.handler({
+    requirement: "Global Challenges",
+    term: TERM,
+    subjects: ["HIST"],
+    query: "printing",
+  })) as CallToolResult;
+  const b = JSON.parse(text(r));
+  assert.deepEqual(b.applied_constraints.subjects, ["HIST"]);
+  assert.equal(b.applied_constraints.query, "printing");
+});
+
+// Finding 5: only the area's own name goes to the any-major answer.
+test("a name that merely contains an area's word is not answered for any major", async () => {
+  const r = await noProgram("literature elective");
+  if (!r.isError) assert.equal(JSON.parse(text(r)).applies_to, undefined);
 });

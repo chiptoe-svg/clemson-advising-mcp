@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { looseKey, matchSlot } from "../src/requirement-names.ts";
-import { rulesNamed } from "../src/registrar-sections.ts";
+import { rulesNamed, rulesNamedExactly } from "../src/registrar-sections.ts";
 import type { DwRule } from "../src/dw-rules.ts";
 
 const GC_SLOTS = [
@@ -37,19 +37,17 @@ test("a loose catalog slot name finds the one slot it means", () => {
   assert.deepEqual(matchSlot(GC_SLOTS, "lab science"), {
     slot: "Approved Laboratory Science Requirement",
   });
-  assert.deepEqual(matchSlot(GC_SLOTS, "REACH"), {
+  assert.deepEqual(matchSlot(GC_SLOTS, "reach act"), {
     slot: "South Carolina REACH Act Requirement",
   });
 });
 
 test("a loose slot name that fits two slots asks which; none is null", () => {
-  assert.deepEqual(
-    matchSlot(
-      ["Specialty Area Requirement", "Support Area Requirement"],
-      "area",
-    ),
-    { ambiguous: ["Specialty Area Requirement", "Support Area Requirement"] },
-  );
+  const two = [
+    "Support Area Requirement (Arts)",
+    "Support Area Requirement (Science)",
+  ];
+  assert.deepEqual(matchSlot(two, "support area"), { ambiguous: two });
   assert.deepEqual(
     matchSlot(["Major Requirement", "Major Elective Requirement"], "major"),
     {
@@ -113,4 +111,23 @@ test("Degree Works labels match loosely too", () => {
     rulesNamed(rules, "English-composition").map((r) => r.id),
     ["1"],
   );
+});
+
+// Review 2026-12-04, finding 1: one word ("communication") fit GC's
+// "Graphic Communication Technical Requirement" and answered it silently.
+test("a one-word name never matches a slot by a subset of its words", () => {
+  assert.equal(matchSlot(GC_SLOTS, "communication"), null);
+  assert.equal(matchSlot(GC_SLOTS, "technical"), null);
+});
+
+test("an exact Degree Works phrase is told apart from a loose word match", () => {
+  const rules = [
+    rule("1", "GENERAL EDUCATION - Oral Communication (3 Cr)"),
+    rule("2", "Technical Communication and Information Design (3 Cr)"),
+  ];
+  assert.deepEqual(
+    rulesNamedExactly(rules, "technical communication").map((r) => r.id),
+    ["2"],
+  );
+  assert.deepEqual(rulesNamedExactly(rules, "communication technical"), []);
 });

@@ -32,3 +32,17 @@ test("no program has it: none", () => {
     [],
   );
 });
+
+// Review 2026-12-04, finding 4: one generic word ("minor") inferred
+// Economics, BA. A program is inferred only from a name that says enough.
+test("one word that is only a slot's generic part infers nothing", () => {
+  const withMinor = new Map([
+    ["Economics, BA", ["Minor Requirement"]],
+    ["Marketing, BS", ["Emphasis Area Requirement"]],
+  ]);
+  assert.deepEqual(programsWithRequirement("minor", withMinor, new Map()), []);
+  assert.deepEqual(
+    programsWithRequirement("Minor Requirement", withMinor, new Map()),
+    ["Economics, BA"],
+  );
+});

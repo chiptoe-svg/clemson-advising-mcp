@@ -24,31 +24,41 @@ import {
 
 const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-/** The rules a name means: an id; else rules, groups or subsets whose label
- *  equals the name; else whose label contains it. */
-export function rulesNamed(rules: DwRule[], name: string): DwRule[] {
+const ruleLabels = (r: DwRule) =>
+  [r.label, r.dwLabel, r.parent?.label, r.group?.label].filter(
+    (x): x is string => !!x,
+  );
+
+/** The rules a name means by id, by label, or as a run of a label's words
+ *  ("technical communication" in "Technical Communication and Information
+ *  Design") — never by words scattered through a label. */
+export function rulesNamedExactly(rules: DwRule[], name: string): DwRule[] {
   const n = key(name);
   const byId = rules.filter((r) => key(r.id) === n);
   if (byId.length) return byId;
-  const raw = (r: DwRule) =>
-    [r.label, r.dwLabel, r.parent?.label, r.group?.label].filter(
-      (x): x is string => !!x,
-    );
-  const labels = (r: DwRule) => raw(r).map(key);
-  const exact = rules.filter((r) => labels(r).includes(n));
+  const exact = rules.filter((r) => ruleLabels(r).map(key).includes(n));
   if (exact.length) return exact;
   const loose = looseKey(name);
-  const same = rules.filter((r) => raw(r).some((l) => looseKey(l) === loose));
+  const same = rules.filter((r) =>
+    ruleLabels(r).some((l) => looseKey(l) === loose),
+  );
   if (same.length) return same;
   // The name's words as a run inside the label's — never "literature"
   // inside "Non-Literature".
   const phrase = ` ${loose} `;
-  const contains = rules.filter((r) =>
-    raw(r).some((l) => ` ${looseKey(l)} `.includes(phrase)),
+  return rules.filter((r) =>
+    ruleLabels(r).some((l) => ` ${looseKey(l)} `.includes(phrase)),
   );
-  const fits = contains.length
-    ? contains
-    : rules.filter((r) => raw(r).some((l) => wordsCover(l, name)));
+}
+
+/** The rules a name means: rulesNamedExactly; else rules whose label holds
+ *  every word of the name. */
+export function rulesNamed(rules: DwRule[], name: string): DwRule[] {
+  const named = rulesNamedExactly(rules, name);
+  const fits = named.length
+    ? named
+    : rules.filter((r) => ruleLabels(r).some((l) => wordsCover(l, name)));
+  const raw = ruleLabels;
   // A short name ("communication") that also fits a major course's label
   // means the gen-ed requirement (2026-12-04).
   const genEd = fits.filter((r) =>

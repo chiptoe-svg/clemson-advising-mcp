@@ -3,6 +3,7 @@
 // keys). A catalog plan slot names an area in words ("Global Challenges
 // Requirement"); genEdAreaOf reads it back to the code.
 import type { DwRule } from "./dw-rules.js";
+import { looseKey } from "./requirement-names.js";
 
 export const GEN_ED_AREAS: Record<string, string> = {
   LIT: "Arts and Humanities (Literature)",
@@ -24,6 +25,18 @@ export function genEdAreaOf(name: string): string | null {
   // slot is its own (and may be a rule gc_advisor flagged bogus).
   if (/natural sciences? with lab/.test(n)) return "NSWL";
   return null;
+}
+
+/** The area a requirement name IS (its own name or a short form:
+ *  "Literature", "Global Challenges") — never a name that merely contains
+ *  the area's word ("literature elective"; review 2026-12-04). */
+export function areaNamed(name: string): string | null {
+  const area = genEdAreaOf(name);
+  if (!area) return null;
+  const k = looseKey(name);
+  const own = looseKey(GEN_ED_AREAS[area]);
+  const short = looseKey(GEN_ED_AREAS[area].replace(/^.*\((.*)\)$/, "$1"));
+  return k === own || k === short ? area : null;
 }
 
 /** A rule any course carrying the area's tag satisfies: what a catalog

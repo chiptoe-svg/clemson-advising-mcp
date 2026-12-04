@@ -60,6 +60,9 @@ export function matchSlot(
   const key = looseKey(name);
   const same = slots.filter((s) => looseKey(s) === key);
   if (same.length === 1) return { slot: same[0] };
+  // One word ("communication") is too little to pick a slot by its words
+  // (review 2026-12-04): it may mean a Degree Works requirement instead.
+  if (looseWords(name).length < 2) return null;
   const fits = slots.filter((s) => wordsCover(s, name));
   if (fits.length === 1) return { slot: fits[0] };
   if (fits.length > 1) return { ambiguous: fits };

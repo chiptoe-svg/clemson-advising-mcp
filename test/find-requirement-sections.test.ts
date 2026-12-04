@@ -509,7 +509,7 @@ const EXPECTED_DESCRIPTION =
   "the catalog year's rule behind it) — the top `limit` (default 12) with their s" +
   "ections; `more` and `offset` page on and by_subject says where the res" +
   "t are, so ask the student for a preference rather than listing everyth" +
-  "ing. courses_not_offered lists EVERY requirement course with no section " +
+  "ing. courses_not_offered lists EVERY requirement course (after subjects and query) with no section " +
   "this term; courses_not_fitting, those offered but with no section that " +
   "fits the constraints. A course with many sections shows its most open few. A requiremen" +
   "t that admits any course (open_rule) answers in one line: ask for subj" +

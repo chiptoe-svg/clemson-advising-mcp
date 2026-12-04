@@ -20,7 +20,7 @@ import {
   openScheduleDb,
   getScheduleDbMeta,
 } from "../clemson-schedule-db.js";
-import { GEN_ED_AREAS, genEdAreaOf } from "../gen-ed-areas.js";
+import { GEN_ED_AREAS, areaNamed } from "../gen-ed-areas.js";
 import {
   programsWithRequirement,
   requirementIndex,
@@ -41,10 +41,12 @@ import { registerTools } from "./server.js";
 import { bySubject, pageOf, rankCourses } from "../requirement-ranking.js";
 import {
   registrarRequirementCourses,
+  rulesNamedExactly,
   type RegistrarLookup,
 } from "../registrar-sections.js";
 import { err, okJson, permissionErr, type McpToolDefinition } from "./types.js";
-import { matchSlot } from "../requirement-names.js";
+import { looseKey, matchSlot } from "../requirement-names.js";
+import { loadDwRules } from "../dw-rules.js";
 import { searchCourses } from "../course-search.js";
 import { semanticSearch } from "../course-semantic.js";
 
@@ -353,7 +355,8 @@ export function makeFindRequirementSections(
         "the top `limit` (default 12) with their sections; `more` and " +
         "`offset` page on and by_subject says where the rest are, so ask " +
         "the student for a preference rather than listing everything. " +
-        "courses_not_offered lists EVERY requirement course with no section " +
+        "courses_not_offered lists EVERY requirement course (after subjects " +
+        "and query) with no section " +
         "this term; courses_not_fitting, those offered but with no section " +
         "that fits the constraints. A " +
         "course with many sections shows its most open few. A requirement " +
@@ -514,7 +517,7 @@ export function makeFindRequirementSections(
       // No program (Chip, 2026-12-04): a gen-ed area is answered for any
       // major from Banner's tags; any other name is looked for among the
       // programs, inferred when only one has it.
-      const anyMajorArea = programName ? null : genEdAreaOf(requirement);
+      const anyMajorArea = programName ? null : areaNamed(requirement);
 
       const catalogYear = resolveCatalogYearArg(args) ?? undefined;
 
@@ -588,6 +591,8 @@ export function makeFindRequirementSections(
         // ATTACH the catalog DB so we can query it alongside the schedule.
         schedDb.prepare("ATTACH DATABASE ? AS catalog").run(CATALOG_DB);
 
+        if (subjects.length > 0) appliedConstraints.subjects = subjects;
+        if (query) appliedConstraints.query = query;
         let programInferred = false;
         if (!programName && !anyMajorArea) {
           const index = requirementIndex(schedDb);
@@ -611,7 +616,10 @@ export function makeFindRequirementSections(
           ...(programInferred
             ? {
                 program_inferred: true,
-                program_note: `${programName} is the only program with this requirement, so it was assumed.`,
+                program_note:
+                  `${programName} is the only program in this catalog data ` +
+                  "with this requirement, so it was assumed — confirm it is " +
+                  "the student's.",
               }
             : {}),
           ...(anyMajorArea
@@ -673,8 +681,6 @@ export function makeFindRequirementSections(
           resolvedYear =
             catalogYear ?? getCatalogYearLabelForProgram(schedDb, programId);
 
-          if (subjects.length > 0) appliedConstraints.subjects = subjects;
-          if (query) appliedConstraints.query = query;
           rule = getRequirementRule(schedDb, programId, requirement);
           // A loose slot name ("specialty area", "the specialty-area box")
           // that fits exactly one of the program's slots (2026-12-04).
@@ -687,7 +693,18 @@ export function makeFindRequirementSections(
                 .all(programId) as { slot_type: string }[]
             ).map((r) => r.slot_type);
             const m = matchSlot(slots, requirement);
-            if (m && "slot" in m) {
+            // A slot found only by its words gives way to a Degree Works
+            // requirement the name states outright (review 2026-12-04).
+            const dwSays =
+              m &&
+              "slot" in m &&
+              looseKey(m.slot) !== looseKey(requirement) &&
+              resolvedYear &&
+              rulesNamedExactly(
+                loadDwRules(programName, resolvedYear) ?? [],
+                requirement,
+              ).length > 0;
+            if (m && "slot" in m && !dwSays) {
               rule = getRequirementRule(schedDb, programId, m.slot);
               if (rule) requirement = m.slot;
             }
@@ -840,7 +857,7 @@ export function makeFindRequirementSections(
         // no_meeting_before/after/open_seats_only) is applied identically on
         // every call, reusing the engine's SQL + day/time/fit logic verbatim
         // instead of re-deriving it here.
-        let candidates =
+        const bySubjects =
           subjects.length > 0
             ? rule.explicit_courses.filter((c) =>
                 subjects.includes(
@@ -848,6 +865,7 @@ export function makeFindRequirementSections(
                 ),
               )
             : rule.explicit_courses;
+        let candidates = bySubjects;
         // A topic narrows the requirement's courses (Chip, 2026-12-04):
         // those whose text uses the words, else the closest few by meaning.
         const queryNotes: string[] = [];
@@ -858,7 +876,10 @@ export function makeFindRequirementSections(
           let about = searchCourses({ query, pool, limit: pool.length })
             .results.filter((r) => r.match)
             .map((r) => r.code);
-          // A list no longer than what meaning search keeps is read whole.
+          // No course uses the words: the closest few by meaning when the
+          // list is longer than that; otherwise, or when meaning search is
+          // down, the whole list — never "no course is about it" (review
+          // 2026-12-04: a mismatch of words is not a mismatch of topic).
           if (about.length === 0 && pool.length > QUERY_MEANING_TOP) {
             try {
               const r = await semanticSearch({
@@ -867,20 +888,29 @@ export function makeFindRequirementSections(
                 pool,
                 limit: QUERY_MEANING_TOP,
               });
-              about = r.results.map((h) => h.code);
-              if (about.length)
-                queryNotes.push(
-                  `No course of this requirement uses the words "${query}"; ` +
-                    `these are the ${about.length} closest by meaning — read them.`,
-                );
+              if (!r.degraded)
+                about = r.results
+                  .slice(0, QUERY_MEANING_TOP)
+                  .map((h) => h.code);
             } catch {
-              /* meaning search unavailable: the words decided */
+              /* meaning search unavailable: the whole list below */
             }
+            if (about.length)
+              queryNotes.push(
+                `No course of this requirement uses the words "${query}"; ` +
+                  `these are the ${about.length} closest by meaning — read them.`,
+              );
           }
-          if (about.length === 0)
+          if (about.length === 0) {
             queryNotes.push(
-              `No course of this requirement is about "${query}".`,
+              `No course of this requirement uses the words "${query}"; ` +
+                (pool.length > QUERY_MEANING_TOP
+                  ? `meaning search was unavailable, so all ${pool.length} are ` +
+                    "listed — narrow with subjects."
+                  : `all ${pool.length} are listed — read them for the topic.`),
             );
+            about = pool;
+          }
           candidates = about;
         }
         const merged: EngineSection[] = [];
@@ -936,18 +966,19 @@ export function makeFindRequirementSections(
           );
           if (fitting.length === 0) {
             const shown = code.trim().replace(/\s+/, " ").toUpperCase();
-            const offered =
-              constrained &&
-              (() => {
-                const any = querySectionsEngine({
-                  term,
-                  subject: split.subject,
-                  courseNumber: split.courseNumber,
-                  offset: 0,
-                  max: 1,
-                });
-                return !("error" in any) && any.sections.length > 0;
-              })();
+            let offered = false;
+            if (constrained) {
+              const any = querySectionsEngine({
+                term,
+                subject: split.subject,
+                courseNumber: split.courseNumber,
+                offset: 0,
+                max: 1,
+              });
+              // An unreadable answer is an error, never "not offered".
+              if ("error" in any) return err(any.error);
+              offered = any.sections.length > 0;
+            }
             (offered ? notFitting : notOffered).push(shown);
             continue;
           }
@@ -975,7 +1006,7 @@ export function makeFindRequirementSections(
               `could not be parsed and were skipped: ${unparseableCourses.join(", ")}.`,
           );
         }
-        if (subjects.length > 0 && candidates.length === 0)
+        if (subjects.length > 0 && bySubjects.length === 0)
           noteParts.push(
             `No course of this requirement is in ${subjects.join(", ")}.`,
           );

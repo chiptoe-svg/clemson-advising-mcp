@@ -4,8 +4,8 @@
 import type Database from "better-sqlite3";
 
 import { loadDwRules, type DwRule } from "./dw-rules.js";
-import { rulesNamed } from "./registrar-sections.js";
-import { matchSlot } from "./requirement-names.js";
+import { rulesNamedExactly } from "./registrar-sections.js";
+import { looseWords, matchSlot } from "./requirement-names.js";
 
 /** Programs (sorted) whose catalog slots or Degree Works rules answer to
  *  `name`. */
@@ -15,15 +15,20 @@ export function programsWithRequirement(
   dwByProgram: ReadonlyMap<string, readonly DwRule[]>,
 ): string[] {
   const lower = name.trim().toLowerCase();
+  // Guessing a student's program takes a name that says enough: the slot's
+  // own name, or two words or more (review 2026-12-04: "minor" inferred
+  // Economics, BA).
+  const enough = looseWords(name).length >= 2;
   const found = new Set<string>();
   for (const [program, slots] of slotsByProgram)
     if (
       slots.some((s) => s.toLowerCase() === lower) ||
-      matchSlot(slots, name) !== null
+      (enough && matchSlot(slots, name) !== null)
     )
       found.add(program);
-  for (const [program, rules] of dwByProgram)
-    if (rulesNamed([...rules], name).length > 0) found.add(program);
+  if (enough)
+    for (const [program, rules] of dwByProgram)
+      if (rulesNamedExactly([...rules], name).length > 0) found.add(program);
   return [...found].sort();
 }
 
