@@ -426,3 +426,71 @@ test("a syllabus draft never replaces a curriculum-tool profile", () => {
     CAPTURED,
   );
 });
+
+// Special-project courses (GC 1990, 2990, 3990, 4900, 4990) are different
+// courses under one code: each topic keeps its own profile, by title (Chip,
+// 2026-12-04).
+const topic = (title: string, what: string) =>
+  PROFILE.replace("# ZZZ 3010: Test Course", `# GC 4900: ${title}`)
+    .replace(
+      "Best guess from 3 section syllabi (Fall 2026), 2 distinct texts.",
+      "Course profile from the GC curriculum tool capture (2026-10-15).",
+    )
+    .replace("A made-up course for tests.", what);
+
+test("each topic of a special-project course is filed and served on its own", () => {
+  const { src, dest } = dirs();
+  const known = new Set(["GC 4900"]);
+  put(
+    src,
+    "GC-4900-analog-photography-curriculum-capture.md",
+    topic("Special Topics: Analog Photography", "Film cameras."),
+  );
+  put(
+    src,
+    "GC-4900-outreach-curriculum-capture.md",
+    topic("Outreach and Recruitment", "Recruiting events."),
+  );
+  const r = ingestCourseProfiles({ srcDir: src, destDir: dest, known });
+  assert.deepEqual(r.filed, [
+    "GC 4900: Special Topics: Analog Photography",
+    "GC 4900: Outreach and Recruitment",
+  ]);
+  const all = courseProfile("GC 4900", [], dest)!;
+  assert.deepEqual(
+    all.by_topic!.map((t) => t.title),
+    ["Outreach and Recruitment", "Special Topics: Analog Photography"],
+  );
+  assert.match(all.by_topic![1].summary!, /Film cameras/);
+  assert.equal(all.summary, undefined);
+  // A Banner section title picks its topic.
+  const one = courseProfile("GC 4900", ["grading"], dest, {
+    topic: "Analog Photography",
+  })!;
+  assert.deepEqual(
+    one.by_topic!.map((t) => t.title),
+    ["Special Topics: Analog Photography"],
+  );
+  assert.match(one.by_topic![0].grading!, /Exams mostly/);
+  assert.equal(
+    courseProfile("GC 4900", [], dest, { topic: "Underwater Basket Weaving" })!
+      .by_topic!.length,
+    0,
+  );
+});
+
+test("a topic profile without its own title is rejected", () => {
+  const { src, dest } = dirs();
+  put(
+    src,
+    "GC-4900-x-curriculum-capture.md",
+    topic("", "No title.").replace("# GC 4900: ", "# GC 4900"),
+  );
+  const r = ingestCourseProfiles({
+    srcDir: src,
+    destDir: dest,
+    known: new Set(["GC 4900"]),
+  });
+  assert.deepEqual(r.filed, []);
+  assert.match(r.rejected.join("\n"), /GC 4900 needs a topic title/);
+});

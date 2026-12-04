@@ -175,7 +175,10 @@ const getCourseDetailsDescription = (hint: string) =>
   "parts, which include adds: outcomes, grading, sections (how sections " +
   "differ, textbooks), expectations, topics, catalog_text, schedule (one " +
   "section's printed schedule), capture (curriculum capture notes), other, " +
-  "or all. " +
+  "or all. A special-project course (GC 1990, 2990, 3990, 4900, 4990) is " +
+  "a different course for each topic: its profile is profile.by_topic, " +
+  "one entry per topic with its title; topic (a section title, e.g. " +
+  "'Analog Photography') keeps only the matching topic. " +
   RULE_FIELDS_NOTE;
 
 // ---------------------------------------------------------------------------
@@ -1360,6 +1363,12 @@ export function makeGetCourseDetails(
               "course_code only: profile parts to add beyond the summary " +
               "(see profile.more), or ['all'].",
           },
+          topic: {
+            type: "string",
+            description:
+              "course_code only, for a special-project course: the section " +
+              "title of the topic wanted, e.g. 'Analog Photography'.",
+          },
         },
       },
     },
@@ -1440,7 +1449,9 @@ export function makeGetCourseDetails(
             subject: strOrUndef(args.dependents_subject),
           });
           // Absent means no profile is filed for this course.
-          const profile = courseProfile(courseCode, include);
+          const profile = courseProfile(courseCode, include, undefined, {
+            topic: strOrUndef(args.topic),
+          });
           if (profile) body.profile = profile;
           return okJson(body);
         } catch (e) {

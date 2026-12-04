@@ -100,7 +100,43 @@ export function parseCourseProfile(md: string): ParsedProfile {
   return { code, title, parts };
 }
 
-const fileFor = (code: string) => `${code.replace(" ", "-")}.md`;
+/** Special-project courses: each topic is its own course under one code,
+ *  so each keeps its own profile, named by its title (Chip, 2026-12-04). */
+export const TOPIC_COURSES: ReadonlySet<string> = new Set([
+  "GC 1990",
+  "GC 2990",
+  "GC 3990",
+  "GC 4900",
+  "GC 4990",
+]);
+
+const slug = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+const fileFor = (code: string, topic = "") =>
+  `${code.replace(" ", "-")}${topic ? `--${slug(topic)}` : ""}.md`;
+
+const words = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/&(?:amp;)?/g, " and ")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** A topic title matches a section title when every word of the section
+ *  title starts a word of the topic's ("Brand Leadership and Exp" matches
+ *  "Global Brand Leadership and Experience"; Banner shortens titles). */
+function topicMatches(topic: string, wanted: string): boolean {
+  const have = words(topic);
+  const want = words(wanted);
+  return (
+    want.length > 0 && want.every((w) => have.some((h) => h.startsWith(w)))
+  );
+}
 
 /**
  * Copy the profiles in `srcDir` named by course code
@@ -187,7 +223,7 @@ export function ingestCourseProfiles(opts: {
     }
     const code = `${m[1]} ${m[2]}`;
     const md = fs.readFileSync(src, "utf8");
-    const titled = parseCourseProfile(md).code;
+    const { code: titled, title } = parseCourseProfile(md);
     if (titled !== code) {
       out.rejected.push(`${name}: title names ${titled || "no course"}`);
       continue;
@@ -196,7 +232,14 @@ export function ingestCourseProfiles(opts: {
       out.rejected.push(`${name}: ${code} is not in the catalog`);
       continue;
     }
-    const dest = path.join(opts.destDir, fileFor(code));
+    const topical = TOPIC_COURSES.has(code);
+    if (topical && !title) {
+      out.rejected.push(`${name}: ${code} needs a topic title`);
+      continue;
+    }
+    const file = fileFor(code, topical ? title : "");
+    const label = topical ? `${code}: ${title}` : code;
+    const dest = path.join(opts.destDir, file);
     if (fs.existsSync(dest)) {
       const filed = fs.readFileSync(dest, "utf8");
       // An instructor's capture outranks a draft read from syllabi (Chip,
@@ -206,7 +249,7 @@ export function ingestCourseProfiles(opts: {
         continue;
       }
       if (filed === md) {
-        out.unchanged.push(code);
+        out.unchanged.push(label);
         moveDone(name, md);
         continue;
       }
@@ -215,13 +258,13 @@ export function ingestCourseProfiles(opts: {
       const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
       fs.renameSync(
         dest,
-        path.join(archive, `${fileFor(code).slice(0, -3)}.${stamp}.md`),
+        path.join(archive, `${file.slice(0, -3)}.${stamp}.md`),
       );
     }
     // Written beside the target and renamed, so a reader never sees half a file.
     fs.writeFileSync(`${dest}.tmp`, md);
     fs.renameSync(`${dest}.tmp`, dest);
-    out.filed.push(code);
+    out.filed.push(label);
     moveDone(name, md);
   }
   return out;
@@ -243,7 +286,10 @@ function stripLeftovers(text: string): string {
 }
 
 export type ServedProfile = {
-  summary: string | null;
+  /** Absent for a special-project course, whose profiles are in by_topic. */
+  summary?: string | null;
+  /** Special-project courses: one profile per topic, by title. */
+  by_topic?: (ServedProfile & { title: string })[];
   /** Parts this profile has that were not asked for. */
   more?: ProfilePart[];
 } & Partial<Record<ProfilePart, string>>;
@@ -254,15 +300,40 @@ export function courseProfile(
   course: string,
   include: readonly string[],
   dir = COURSE_PROFILES_DIR,
+  opts: { topic?: string } = {},
 ): ServedProfile | null {
   const code = courseCode(course);
   if (!code) return null;
+  if (TOPIC_COURSES.has(code)) {
+    const prefix = fileFor(code).slice(0, -3) + "--";
+    let files: string[];
+    try {
+      files = fs
+        .readdirSync(dir)
+        .filter((f) => f.startsWith(prefix) && f.endsWith(".md"));
+    } catch {
+      return null;
+    }
+    if (files.length === 0) return null;
+    const topics = files
+      .map((f) => {
+        const md = fs.readFileSync(path.join(dir, f), "utf8");
+        return { title: parseCourseProfile(md).title, ...served(md, include) };
+      })
+      .filter((t) => !opts.topic || topicMatches(t.title, opts.topic))
+      .sort((a, b) => a.title.localeCompare(b.title));
+    return { by_topic: topics };
+  }
   let md: string;
   try {
     md = fs.readFileSync(path.join(dir, fileFor(code)), "utf8");
   } catch {
     return null;
   }
+  return served(md, include);
+}
+
+function served(md: string, include: readonly string[]): ServedProfile {
   const { parts } = parseCourseProfile(md);
   const all = include.includes("all");
   const out: ServedProfile = {
