@@ -171,7 +171,10 @@ const getCourseDetailsDescription = (hint: string) =>
   "specific section. Not a search — use search-classes to find sections. " +
   "Each entry in coreqs comes from the catalog's structured corequisite " +
   "field (source 'catalog_coreq'); a course with none listed returns an " +
-  "empty coreqs list — do not infer one. " +
+  "empty coreqs list — do not infer one. A coreq with section_match " +
+  "'required' must be taken in the same section number as its lecture " +
+  "(e.g. MATH 1020-201 with MATH 1021-201); 'preferred' means the same " +
+  "number when one exists; absent means any section. " +
   "With course_code, a course that has a profile (a representative " +
   "syllabus synthesized from its sections, internal) carries " +
   "profile.summary; profile.more lists the other " +

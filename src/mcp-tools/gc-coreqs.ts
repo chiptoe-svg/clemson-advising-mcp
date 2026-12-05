@@ -11,6 +11,7 @@
 import Database from "better-sqlite3";
 
 import { CATALOG_DB } from "../config-mcp.js";
+import { sectionMatch, type SectionMatch } from "../lab-section-match.js";
 
 // GC core courses come in lecture/lab pairs: a graded lecture (e.g. GC 4060)
 // and a non-credit lab COREQ (GC 4061) taken together — advisors say "4060"
@@ -33,6 +34,10 @@ export interface CoreqCourse {
    * (D11). The field stays so consumers keep a stable shape.
    */
   source: CoreqSource;
+  /** Lecture and lab must (required) or should (preferred) share a section
+   *  number; absent when there is no such rule (src/lab-section-match.ts). */
+  section_match?: SectionMatch;
+  section_match_source?: string;
 }
 
 export type CoreqSource = "catalog_coreq";
@@ -132,6 +137,7 @@ export function findCoreqs(rawCode: string): CoreqCourse[] {
         ...paired,
         relationship: relationshipFor(queried, paired),
         source: "catalog_coreq",
+        ...(sectionMatch(queried.code, paired.code) ?? {}),
       });
     }
     return out;
